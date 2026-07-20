@@ -102,10 +102,10 @@ export class Gateway extends Construct {
       removalPolicy = cdk.RemovalPolicy.DESTROY;
     }
 
-    const connectionsTable = new dynamodb.Table(this, "Connections", {
+    const connectionsTable = new dynamodb.TableV2(this, "Connections", {
       partitionKey: { name: "userId", type: dynamodb.AttributeType.STRING },
-      stream: dynamodb.StreamViewType.NEW_IMAGE,
-      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      dynamoStream: dynamodb.StreamViewType.NEW_IMAGE,
+      billing: dynamodb.Billing.onDemand(),
       removalPolicy,
     });
 
@@ -133,10 +133,10 @@ export class Gateway extends Construct {
       removalPolicy = cdk.RemovalPolicy.DESTROY;
     }
 
-    const messagesTable = new dynamodb.Table(this, "Messages", {
+    const messagesTable = new dynamodb.TableV2(this, "Messages", {
       partitionKey: { name: "userId", type: dynamodb.AttributeType.STRING },
       sortKey: { name: "timestamp", type: dynamodb.AttributeType.NUMBER },
-      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      billing: dynamodb.Billing.onDemand(),
       removalPolicy,
     });
 

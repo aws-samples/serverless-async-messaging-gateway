@@ -132,12 +132,12 @@ export class Authentication extends Construct {
    * @returns a reference to the DynamoDB table.
    */
   private createTempTokensTable(): dynamodb.ITable {
-    const table = new dynamodb.Table(this, "TempTokens", {
+    const table = new dynamodb.TableV2(this, "TempTokens", {
       partitionKey: {
         name: "token",
         type: dynamodb.AttributeType.STRING,
       },
-      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      billing: dynamodb.Billing.onDemand(),
       timeToLiveAttribute: "ttl",
       removalPolicy: utils.getRemovalPolicy(this.node),
     });

@@ -502,7 +502,6 @@ export class Gateway extends Construct {
           "@aws-lambda-powertools/logger",
           "@aws-lambda-powertools/metrics",
           "@aws-lambda-powertools/tracer",
-          "@aws-lambda-powertools/batch",
         ],
         format: nodejs.OutputFormat.ESM,
         target: "node24",

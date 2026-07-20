@@ -108,6 +108,11 @@ export class Authentication extends Construct {
         reason:
           "Additional pricing applies for Amazon Cognito advanced security features and it isn't needed for this demo. It should be considered for production.",
       },
+      {
+        id: "AwsSolutions-COG8",
+        reason:
+          "Additional pricing applies for the Amazon Cognito Plus feature plan and it isn't needed for this demo. It should be considered for production.",
+      },
     ]);
 
     const client = userPool.addClient("Client", {

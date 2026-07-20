@@ -2,7 +2,6 @@
 /*! SPDX-License-Identifier: MIT-0 */
 
 import * as cdk from "aws-cdk-lib";
-import * as iam from "aws-cdk-lib/aws-iam";
 import { Construct } from "constructs";
 
 import { Authentication } from "./authentication";
@@ -20,11 +19,6 @@ export class ServerlessAsyncMessagingGatewayStack extends cdk.Stack {
     const gateway = new Gateway(this, "Gateway", {
       tokenAuthorizerFn: authentication.tokenAuthorizerFn,
     });
-
-    authentication.addAuthorizerInvokePermission(
-      new iam.ServicePrincipal("apigateway.amazonaws.com"),
-      gateway.websocketAuthorizerArn,
-    );
 
     const app = new Application(this, "SampleApp", {
       messageUrl: gateway.messageUrl,

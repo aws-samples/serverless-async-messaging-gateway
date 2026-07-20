@@ -4,6 +4,8 @@
 import * as cdk from "aws-cdk-lib";
 import * as apigateway from "aws-cdk-lib/aws-apigateway";
 import * as apigatewayv2 from "aws-cdk-lib/aws-apigatewayv2";
+import * as authorizers from "aws-cdk-lib/aws-apigatewayv2-authorizers";
+import * as integrations from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as eventsources from "aws-cdk-lib/aws-lambda-event-sources";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -31,9 +33,6 @@ export class Gateway extends Construct {
   // URL to request to send a message
   public readonly messageUrl: string;
 
-  // The ARN of the websocket authorizer
-  public readonly websocketAuthorizerArn: string;
-
   // The send message API
   private readonly messageApi: apigateway.IRestApi;
 
@@ -51,24 +50,18 @@ export class Gateway extends Construct {
 
     const apiGatewayAccount = this.createApiGatewayAccount();
 
-    const { messagesWebsocket, stage, authorizer } =
-      this.createMessagesWebsocket(
-        apiGatewayAccount,
-        props.tokenAuthorizerFn,
-        connectionsTable,
-      );
-
-    this.websocketAuthorizerArn = cdk.Stack.of(messagesWebsocket).formatArn({
-      service: "execute-api",
-      resource: `${messagesWebsocket.ref}/authorizers/${authorizer.ref}`,
-    });
+    const { messagesWebsocket, stage } = this.createMessagesWebsocket(
+      apiGatewayAccount,
+      props.tokenAuthorizerFn,
+      connectionsTable,
+    );
 
     this.createSendMessageSfn(
       messagesQueue,
       messagesTable,
       connectionsTable,
       messagesWebsocket,
-      stage.ref,
+      stage.stageName,
     );
 
     this.createSendUnsentMessagesLambda(
@@ -83,7 +76,7 @@ export class Gateway extends Construct {
     this.messageApi = messageApi;
 
     new cdk.CfnOutput(this, "WebsocketUrl", {
-      value: `${messagesWebsocket.attrApiEndpoint}/${stage.ref}`,
+      value: stage.url,
     });
   }
 
@@ -225,18 +218,9 @@ export class Gateway extends Construct {
     authorizerFn: lambda.IFunction,
     connectionsTable: dynamodb.ITable,
   ): {
-    messagesWebsocket: apigatewayv2.CfnApi;
-    stage: apigatewayv2.CfnStage;
-    authorizer: apigatewayv2.CfnAuthorizer;
+    messagesWebsocket: apigatewayv2.WebSocketApi;
+    stage: apigatewayv2.WebSocketStage;
   } {
-    const messagesWebsocket = new apigatewayv2.CfnApi(this, "Websocket", {
-      name: "MessagesWebsocket",
-      protocolType: "WEBSOCKET",
-      routeSelectionExpression: "$request.body.action",
-    });
-
-    messagesWebsocket.node.addDependency(apiGatewayAccount);
-
     const connectionsIntegrationRole = new iam.Role(
       this,
       "ConnectionsIntegrationRole",
@@ -253,20 +237,17 @@ export class Gateway extends Construct {
     );
 
     // Integration with the DynamoDB to store the connection ID of the connected user.
-    const connectionsIntegration = new apigatewayv2.CfnIntegration(
-      this,
+    const connectionsIntegration = new integrations.WebSocketAwsIntegration(
       "ConnectionsIntegration",
       {
-        apiId: messagesWebsocket.ref,
-        integrationType: "AWS",
         integrationUri: cdk.Stack.of(connectionsTable).formatArn({
           service: "apigateway",
           account: "dynamodb",
           resource: "action/PutItem",
         }),
-        credentialsArn: connectionsIntegrationRole.roleArn,
+        credentialsRole: connectionsIntegrationRole,
         integrationMethod: "POST",
-        passthroughBehavior: "NEVER",
+        passthroughBehavior: apigatewayv2.PassthroughBehavior.NEVER,
         requestTemplates: {
           $default: JSON.stringify({
             Item: {
@@ -280,65 +261,73 @@ export class Gateway extends Construct {
       },
     );
 
+    const authorizer = new authorizers.WebSocketLambdaAuthorizer(
+      "TokenAuthorizer",
+      authorizerFn,
+      {
+        identitySource: ["route.request.querystring.token"],
+      },
+    );
+
+    const messagesWebsocket = new apigatewayv2.WebSocketApi(this, "Websocket", {
+      apiName: "MessagesWebsocket",
+      routeSelectionExpression: "$request.body.action",
+      connectRouteOptions: {
+        integration: connectionsIntegration,
+        authorizer,
+        returnResponse: true,
+      },
+    });
+
+    messagesWebsocket.node.addDependency(apiGatewayAccount);
+
+    // The L2 constructs don't support websocket integration responses yet, so
+    // use the L1 resource to map the DynamoDB 200 response to complete the
+    // $connect handshake. The WebSocketIntegration construct is created by the
+    // route when the integration is bound to it.
+    const integration = messagesWebsocket.node
+      .findChild("$connect-Route")
+      .node.findChild(
+        "ConnectionsIntegration",
+      ) as apigatewayv2.WebSocketIntegration;
+
     new apigatewayv2.CfnIntegrationResponse(
       this,
       "ConnectionsIntegrationResponse",
       {
-        apiId: messagesWebsocket.ref,
-        integrationId: connectionsIntegration.ref,
+        apiId: messagesWebsocket.apiId,
+        integrationId: integration.integrationId,
         integrationResponseKey: "/200/",
       },
     );
-
-    const authorizer = new apigatewayv2.CfnAuthorizer(this, "TokenAuthorizer", {
-      apiId: messagesWebsocket.ref,
-      authorizerType: "REQUEST",
-      name: "TokenAuthorizer",
-      authorizerUri: cdk.Stack.of(authorizerFn).formatArn({
-        service: "apigateway",
-        account: "lambda",
-        resource: `path/2015-03-31/functions/${authorizerFn.functionArn}/invocations`,
-      }),
-      identitySource: ["route.request.querystring.token"],
-    });
-
-    const connectionRoute = new apigatewayv2.CfnRoute(
-      this,
-      "ConnectionsRoute",
-      {
-        apiId: messagesWebsocket.ref,
-        routeKey: "$connect",
-        target: `integrations/${connectionsIntegration.ref}`,
-        authorizationType: "CUSTOM",
-        authorizerId: authorizer.attrAuthorizerId,
-      },
-    );
-
-    new apigatewayv2.CfnRouteResponse(this, "ConnectionsRouteResponse", {
-      apiId: messagesWebsocket.ref,
-      routeId: connectionRoute.ref,
-      routeResponseKey: "$default",
-    });
 
     const logGroup = new logs.LogGroup(this, "WebsocketAccessLogs", {
       retention: logs.RetentionDays.ONE_DAY,
       removalPolicy: utils.getRemovalPolicy(this.node),
     });
 
-    const stage = new apigatewayv2.CfnStage(this, "WebsocketStage", {
-      apiId: messagesWebsocket.ref,
+    const stage = new apigatewayv2.WebSocketStage(this, "WebsocketStage", {
+      webSocketApi: messagesWebsocket,
       stageName: "prod",
       autoDeploy: true,
-      defaultRouteSettings: {
-        ...utils.getApiLog(this.node),
-      },
       accessLogSettings: {
-        destinationArn: logGroup.logGroupArn,
-        format: utils.ACCESS_LOG_FORMAT.toString(),
+        destination: new apigatewayv2.LogGroupLogDestination(logGroup),
+        format: utils.ACCESS_LOG_FORMAT,
       },
     });
 
-    return { messagesWebsocket, stage, authorizer };
+    // The L2 WebSocketStage doesn't expose the default route logging level,
+    // so configure it on the underlying L1 stage resource.
+    const logSettings = utils.getApiLog(this.node);
+    if (logSettings.loggingLevel !== undefined) {
+      const cfnStage = stage.node.defaultChild as apigatewayv2.CfnStage;
+      cfnStage.defaultRouteSettings = {
+        loggingLevel: logSettings.loggingLevel,
+        dataTraceEnabled: logSettings.dataTraceEnabled ?? false,
+      };
+    }
+
+    return { messagesWebsocket, stage };
   }
 
   /**
@@ -355,7 +344,7 @@ export class Gateway extends Construct {
     messagesQueue: sqs.IQueue,
     messagesTable: dynamodb.ITable,
     connectionsTable: dynamodb.ITable,
-    messagesWebsocket: apigatewayv2.CfnApi,
+    messagesWebsocket: apigatewayv2.IWebSocketApi,
     apiStage: string,
   ): sfn.IStateMachine {
     const sendMessageSfnRole = new iam.Role(this, "SendMessageSfnRole", {
@@ -370,7 +359,7 @@ export class Gateway extends Construct {
         resources: [
           cdk.Stack.of(messagesWebsocket).formatArn({
             service: "execute-api",
-            resource: `${messagesWebsocket.attrApiId}/${apiStage}/POST/@connections/*`,
+            resource: `${messagesWebsocket.apiId}/${apiStage}/POST/@connections/*`,
           }),
         ],
       }),
@@ -379,7 +368,7 @@ export class Gateway extends Construct {
     utils.acknowledgeNag(
       sendMessageSfnRole,
       {
-        id: "AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:execute-api:<AWS::Region>:<AWS::AccountId>:<GatewayWebsocket8D869BB2.ApiId>/<GatewayWebsocketStage7973CB3C>/POST/@connections/*]",
+        id: "AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:execute-api:<AWS::Region>:<AWS::AccountId>:<GatewayWebsocket5BBE42B0>/prod/POST/@connections/*]",
         reason: "The connecion ID is dynamic created during execution.",
       },
       {
@@ -413,7 +402,7 @@ export class Gateway extends Construct {
       definitionSubstitutions: {
         MessagesTable: messagesTable.tableName,
         ConnectionsTable: connectionsTable.tableName,
-        ApiEndpoint: `${messagesWebsocket.attrApiId}.execute-api.${
+        ApiEndpoint: `${messagesWebsocket.apiId}.execute-api.${
           cdk.Stack.of(this).region
         }.amazonaws.com`,
         ApiStage: apiStage,

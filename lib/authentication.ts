@@ -373,21 +373,4 @@ export class Authentication extends Construct {
 
     return lambdaFn;
   }
-
-  /**
-   * Add permission to a resource to invoke the Lambda authorizer.
-   *
-   * @param principal the principal to add permission to.
-   * @param sourceArn the source ARN to add permission to.
-   */
-  public addAuthorizerInvokePermission(
-    principal: iam.IPrincipal,
-    sourceArn: string,
-  ): void {
-    this.tokenAuthorizerFn.addPermission(`InvokePermission`, {
-      principal,
-      action: "lambda:InvokeFunction",
-      sourceArn,
-    });
-  }
 }

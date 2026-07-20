@@ -93,13 +93,15 @@ export class Application extends Construct {
       bundling: {
         externalModules: [
           "@aws-sdk/*",
-          "@smithy/*",
-          "@aws-crypto/*",
           "@aws-lambda-powertools/commons",
           "@aws-lambda-powertools/logger",
           "@aws-lambda-powertools/metrics",
           "@aws-lambda-powertools/tracer",
         ],
+        // Allows CommonJS dependencies (e.g. @smithy/*, @aws-crypto/*) bundled
+        // into the ESM output to use require() for Node.js built-in modules.
+        banner:
+          "import { createRequire } from 'module';const require = createRequire(import.meta.url);",
         format: nodejs.OutputFormat.ESM,
         target: "node24",
         minify: true,

@@ -9,7 +9,6 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import type * as cognito from "aws-cdk-lib/aws-cognito";
 import { Construct } from "constructs";
-import { NagSuppressions } from "cdk-nag";
 
 import * as utils from "./utils";
 
@@ -66,17 +65,11 @@ export class Application extends Construct {
       }),
     );
 
-    NagSuppressions.addResourceSuppressions(
-      role,
-      [
-        {
-          id: "AwsSolutions-IAM5",
-          reason:
-            "The Lambda function name is not known before deployment, so wildcard is used.",
-        },
-      ],
-      true,
-    );
+    utils.acknowledgeNag(role, {
+      id: "AwsSolutions-IAM5[Resource::*]",
+      reason:
+        "The Lambda function name is not known before deployment, so wildcard is used.",
+    });
 
     const sampleLogGroup = new logs.LogGroup(this, "sampleLogGroup", {
       retention: logs.RetentionDays.ONE_DAY,
@@ -233,17 +226,11 @@ export class Application extends Construct {
       },
     });
 
-    NagSuppressions.addResourceSuppressions(
-      api,
-      [
-        {
-          id: "AwsSolutions-APIG3",
-          reason:
-            "WAF is not required for this demo application. It should be considered for production.",
-        },
-      ],
-      true,
-    );
+    utils.acknowledgeNag(api, {
+      id: "AwsSolutions-APIG3",
+      reason:
+        "WAF is not required for this demo application. It should be considered for production.",
+    });
 
     return api;
   }

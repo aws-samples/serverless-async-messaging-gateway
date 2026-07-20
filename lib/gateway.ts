@@ -14,7 +14,6 @@ import * as pipes from "aws-cdk-lib/aws-pipes";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import { Construct } from "constructs";
-import { NagSuppressions } from "cdk-nag";
 
 import * as utils from "./utils";
 
@@ -110,12 +109,10 @@ export class Gateway extends Construct {
       removalPolicy,
     });
 
-    NagSuppressions.addResourceSuppressions(connectionsTable, [
-      {
-        id: "AwsSolutions-DDB3",
-        reason: "The table holds temporary information, so PITR is not needed.",
-      },
-    ]);
+    utils.acknowledgeNag(connectionsTable, {
+      id: "AwsSolutions-DDB3",
+      reason: "The table holds temporary information, so PITR is not needed.",
+    });
 
     return connectionsTable;
   }
@@ -143,13 +140,11 @@ export class Gateway extends Construct {
       removalPolicy,
     });
 
-    NagSuppressions.addResourceSuppressions(messagesTable, [
-      {
-        id: "AwsSolutions-DDB3",
-        reason:
-          "The table holds temporary messages that are deleted after delivery, so PITR is not needed.",
-      },
-    ]);
+    utils.acknowledgeNag(messagesTable, {
+      id: "AwsSolutions-DDB3",
+      reason:
+        "The table holds temporary messages that are deleted after delivery, so PITR is not needed.",
+    });
 
     return messagesTable;
   }
@@ -204,13 +199,11 @@ export class Gateway extends Construct {
       ),
     );
 
-    NagSuppressions.addResourceSuppressions(role, [
-      {
-        id: "AwsSolutions-IAM4",
-        reason:
-          "As the API Gateway CloudWatch role is a singleton, it needs the managed policy to share the same role to all API Gateways.",
-      },
-    ]);
+    utils.acknowledgeNag(role, {
+      id: "AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs]",
+      reason:
+        "As the API Gateway CloudWatch role is a singleton, it needs the managed policy to share the same role to all API Gateways.",
+    });
 
     const apiGatewayAccount = new apigateway.CfnAccount(this, "Account", {
       cloudWatchRoleArn: role.roleArn,
@@ -383,15 +376,17 @@ export class Gateway extends Construct {
       }),
     );
 
-    NagSuppressions.addResourceSuppressions(
+    utils.acknowledgeNag(
       sendMessageSfnRole,
-      [
-        {
-          id: "AwsSolutions-IAM5",
-          reason: "The connecion ID is dynamic created during execution.",
-        },
-      ],
-      true,
+      {
+        id: "AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:execute-api:<AWS::Region>:<AWS::AccountId>:<GatewayWebsocket8D869BB2.ApiId>/<GatewayWebsocketStage7973CB3C>/POST/@connections/*]",
+        reason: "The connecion ID is dynamic created during execution.",
+      },
+      {
+        id: "AwsSolutions-IAM5[Resource::*]",
+        reason:
+          "X-Ray tracing actions and CloudWatch Logs delivery for the state machine can't be restricted to specific resources.",
+      },
     );
 
     const sendMessageSfnLog = new logs.LogGroup(this, "SendMessageSfnLog", {
@@ -545,16 +540,11 @@ export class Gateway extends Construct {
       }),
     );
 
-    NagSuppressions.addResourceSuppressions(
-      role,
-      [
-        {
-          id: "AwsSolutions-IAM5",
-          reason: "The permission to List streams can't be restricted.",
-        },
-      ],
-      true,
-    );
+    utils.acknowledgeNag(role, {
+      id: "AwsSolutions-IAM5[Resource::*]",
+      reason:
+        "The Lambda function log group name is not known before deployment, so wildcard is used.",
+    });
   }
 
   /**
@@ -677,24 +667,16 @@ export class Gateway extends Construct {
       },
     });
 
-    NagSuppressions.addResourceSuppressions(postMethod, [
-      {
-        id: "AwsSolutions-COG4",
-        reason: "The API GW POST uses IAM as the authorizer, not Cognito.",
-      },
-    ]);
+    utils.acknowledgeNag(postMethod, {
+      id: "AwsSolutions-COG4",
+      reason: "The API GW POST uses IAM as the authorizer, not Cognito.",
+    });
 
-    NagSuppressions.addResourceSuppressions(
-      messageApi,
-      [
-        {
-          id: "AwsSolutions-APIG3",
-          reason:
-            "WAF is not required for this demo application. It should be considered for production.",
-        },
-      ],
-      true,
-    );
+    utils.acknowledgeNag(messageApi, {
+      id: "AwsSolutions-APIG3",
+      reason:
+        "WAF is not required for this demo application. It should be considered for production.",
+    });
 
     return messageApi;
   }

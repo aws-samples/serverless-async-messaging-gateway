@@ -8,7 +8,7 @@ import { AwsSolutionsChecks } from "cdk-nag";
 import { ServerlessAsyncMessagingGatewayStack } from "../lib/serverless-async-messaging-gateway-stack";
 
 const app = new cdk.App();
-cdk.Aspects.of(app).add(new AwsSolutionsChecks({ verbose: true }));
+cdk.Validations.of(app).addPlugins(new AwsSolutionsChecks(app, { verbose: true }));
 const stack = new ServerlessAsyncMessagingGatewayStack(
   app,
   "ServerlessAsyncMessagingGatewayStack",

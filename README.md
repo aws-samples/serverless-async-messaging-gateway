@@ -153,6 +153,14 @@ v2.
     cdk deploy
     ```
 
+    For development and test environments, you can pass the `destroy-all`
+    context option so `cdk destroy` also removes stateful resources like the
+    DynamoDB tables and the KMS key:
+
+    ```sh
+    cdk deploy -c destroy-all=true
+    ```
+
 ### Testing
 
 To test, you will use a Node.js script (`bin/msg.mjs`). Follow these steps:

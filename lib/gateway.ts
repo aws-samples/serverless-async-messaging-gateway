@@ -396,7 +396,12 @@ export class Gateway extends Construct {
 
     const sendMessageSfnLog = new logs.LogGroup(this, "SendMessageSfnLog", {
       retention: logs.RetentionDays.ONE_DAY,
-      logGroupName: "/aws/vendedlogs/states/SendMessage",
+      // The /aws/vendedlogs/ prefix avoids CloudWatch Logs resource policy
+      // size limits for vended logs. The stack name makes it unique so the
+      // stack can be deployed more than once in the same account and region.
+      logGroupName: `/aws/vendedlogs/states/${
+        cdk.Stack.of(this).stackName
+      }-SendMessage`,
       removalPolicy: utils.getRemovalPolicy(this.node),
     });
 
@@ -607,12 +612,15 @@ export class Gateway extends Construct {
         properties: {
           userId: {
             type: apigateway.JsonSchemaType.STRING,
+            minLength: 1,
           },
           message: {
             type: apigateway.JsonSchemaType.STRING,
             maxLength: utils.getMaxMessageSize(this.node),
           },
         },
+        required: ["userId", "message"],
+        additionalProperties: false,
       },
     });
 

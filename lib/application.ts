@@ -166,6 +166,7 @@ export class Application extends Construct {
         properties: {
           userId: {
             type: apigateway.JsonSchemaType.STRING,
+            minLength: 1,
           },
           message: {
             type: apigateway.JsonSchemaType.STRING,
@@ -175,6 +176,8 @@ export class Application extends Construct {
             type: apigateway.JsonSchemaType.NUMBER,
           },
         },
+        required: ["userId", "message", "wait"],
+        additionalProperties: false,
       },
     });
 

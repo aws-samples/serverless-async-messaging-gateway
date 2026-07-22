@@ -113,13 +113,13 @@ audience being the authentication service, the subject with the user ID, the
 username with the preferred username, and the token expires after 30 seconds
 This token is encrypt using a KMS key.
 
-6\) The encrypted token in base64 is stored at the _TempKeys_ DynamoDB table
+6\) The encrypted token in base64 is stored at the _TempTokens_ DynamoDB table
 with a ttl attribute with the token expiration value.
 
 7\) The user connects to the messages WebSocket passing the single use temporary
 token at the query string “token”. The API Gateway invokes the Lambda authorizer
 to validate the token. The Lambda authorizer deletes the token from the
-_TempKeys_ table requesting to return the old record: if the returned record is
+_TempTokens_ table requesting to return the old record: if the returned record is
 empty, the access is denied.
 
 8\) The Lambda authorizer decrypts the single use temporary token and validates

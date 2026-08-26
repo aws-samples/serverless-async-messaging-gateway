@@ -220,8 +220,13 @@ Run:
 cdk destroy
 ```
 
-To remove the logs, access the CloudWatch Logs console and delete the logs that
-starts with _ServerlessAsyncMessaging_. 
+If you deployed with the `destroy-all` context option, `cdk destroy` also
+removes the CloudWatch Logs groups, and no other action is needed.
+
+If you deployed without that option, the log groups are retained. To remove
+them, access the CloudWatch Logs console and delete the log groups that have
+_ServerlessAsyncMessaging_ in the name, which includes
+_/aws/vendedlogs/states/ServerlessAsyncMessagingGatewayStack-SendMessage_.
 
 ### Troubleshooting
 

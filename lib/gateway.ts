@@ -479,7 +479,7 @@ export class Gateway extends Construct {
 
     const lambdaFn = new nodejs.NodejsFunction(this, "SendUnsentMessages", {
       architecture: lambda.Architecture.ARM_64,
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       timeout: cdk.Duration.seconds(30),
       role: role,
       layers: [utils.getPowertoolsLayer(this)],
@@ -493,7 +493,7 @@ export class Gateway extends Construct {
           "@aws-lambda-powertools/tracer",
         ],
         format: nodejs.OutputFormat.ESM,
-        target: "node24",
+        target: "node26",
         minify: true,
         sourceMap: true,
       },

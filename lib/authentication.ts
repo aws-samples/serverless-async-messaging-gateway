@@ -215,7 +215,7 @@ export class Authentication extends Construct {
 
     const lambdaFn = new nodejs.NodejsFunction(this, "Generator", {
       architecture: lambda.Architecture.ARM_64,
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       layers: [utils.getPowertoolsLayer(this)],
       role: role,
       logGroup: generatorLogGroup,
@@ -228,7 +228,7 @@ export class Authentication extends Construct {
           "@aws-lambda-powertools/tracer",
         ],
         format: nodejs.OutputFormat.ESM,
-        target: "node24",
+        target: "node26",
         minify: true,
         sourceMap: true,
       },
@@ -342,7 +342,7 @@ export class Authentication extends Construct {
 
     const lambdaFn = new nodejs.NodejsFunction(this, "Authorizer", {
       architecture: lambda.Architecture.ARM_64,
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       layers: [utils.getPowertoolsLayer(this)],
       role: role,
       logGroup: authorizerLogGroup,
@@ -355,7 +355,7 @@ export class Authentication extends Construct {
           "@aws-lambda-powertools/tracer",
         ],
         format: nodejs.OutputFormat.ESM,
-        target: "node24",
+        target: "node26",
         minify: true,
         sourceMap: true,
       },

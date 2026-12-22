@@ -151,7 +151,7 @@ v2.
 3. Execute the deploy step:
 
     ```sh
-    cdk deploy
+    npx cdk deploy
     ```
 
     For development and test environments, you can pass the `destroy-all`
@@ -159,7 +159,7 @@ v2.
     DynamoDB tables and the KMS key:
 
     ```sh
-    cdk deploy -c destroy-all=true
+    npx cdk deploy -c destroy-all=true
     ```
 
 ### Testing
@@ -218,7 +218,7 @@ To test, you will use a Node.js script (`bin/msg.mjs`). Follow these steps:
 Run:
 
 ```sh
-cdk destroy
+npx cdk destroy
 ```
 
 If you deployed with the `destroy-all` context option, `cdk destroy` also

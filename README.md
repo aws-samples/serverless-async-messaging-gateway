@@ -129,7 +129,8 @@ the user ID and the username at the context.
 
 ## Deployment and tests
 
-The deployment was tested with Node.js 24 and AWS Cloud Development Kit (CDK)
+The Lambda functions run on Node.js 26, the newest LTS. The build and deploy
+tooling runs on Node.js 24 or a newer LTS, with AWS Cloud Development Kit (CDK)
 v2.
 
 ### Deployment

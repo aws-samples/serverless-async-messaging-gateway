@@ -102,11 +102,6 @@ export class Gateway extends Construct {
       removalPolicy,
     });
 
-    utils.acknowledgeNag(connectionsTable, {
-      id: "AwsSolutions-DDB3",
-      reason: "The table holds temporary information, so PITR is not needed.",
-    });
-
     return connectionsTable;
   }
 
@@ -131,12 +126,6 @@ export class Gateway extends Construct {
       sortKey: { name: "timestamp", type: dynamodb.AttributeType.NUMBER },
       billing: dynamodb.Billing.onDemand(),
       removalPolicy,
-    });
-
-    utils.acknowledgeNag(messagesTable, {
-      id: "AwsSolutions-DDB3",
-      reason:
-        "The table holds temporary messages that are deleted after delivery, so PITR is not needed.",
     });
 
     return messagesTable;

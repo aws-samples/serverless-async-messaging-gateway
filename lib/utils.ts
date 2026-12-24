@@ -9,7 +9,7 @@ import { Node } from "constructs";
 import { IConstruct } from "constructs";
 
 // Powertools version to use
-const POWERTOOLS_VERSION = "2.34.0";
+const POWERTOOLS_VERSION = "2.37.0";
 
 // The format for the API Gateway access logs
 export const ACCESS_LOG_FORMAT =

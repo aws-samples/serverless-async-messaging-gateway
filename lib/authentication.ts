@@ -103,11 +103,6 @@ export class Authentication extends Construct {
           "MFA is not required for this demo application. It should be considered for production.",
       },
       {
-        id: "AwsSolutions-COG3",
-        reason:
-          "Additional pricing applies for Amazon Cognito advanced security features and it isn't needed for this demo. It should be considered for production.",
-      },
-      {
         id: "AwsSolutions-COG8",
         reason:
           "Additional pricing applies for the Amazon Cognito Plus feature plan and it isn't needed for this demo. It should be considered for production.",
@@ -140,11 +135,6 @@ export class Authentication extends Construct {
       billing: dynamodb.Billing.onDemand(),
       timeToLiveAttribute: "ttl",
       removalPolicy: utils.getRemovalPolicy(this.node),
-    });
-
-    utils.acknowledgeNag(table, {
-      id: "AwsSolutions-DDB3",
-      reason: "The table holds temporary information, so PITR is not needed.",
     });
 
     return table;
@@ -215,7 +205,7 @@ export class Authentication extends Construct {
 
     const lambdaFn = new nodejs.NodejsFunction(this, "Generator", {
       architecture: lambda.Architecture.ARM_64,
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       layers: [utils.getPowertoolsLayer(this)],
       role: role,
       logGroup: generatorLogGroup,
@@ -228,7 +218,7 @@ export class Authentication extends Construct {
           "@aws-lambda-powertools/tracer",
         ],
         format: nodejs.OutputFormat.ESM,
-        target: "node24",
+        target: "node26",
         minify: true,
         sourceMap: true,
       },
@@ -342,7 +332,7 @@ export class Authentication extends Construct {
 
     const lambdaFn = new nodejs.NodejsFunction(this, "Authorizer", {
       architecture: lambda.Architecture.ARM_64,
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       layers: [utils.getPowertoolsLayer(this)],
       role: role,
       logGroup: authorizerLogGroup,
@@ -355,7 +345,7 @@ export class Authentication extends Construct {
           "@aws-lambda-powertools/tracer",
         ],
         format: nodejs.OutputFormat.ESM,
-        target: "node24",
+        target: "node26",
         minify: true,
         sourceMap: true,
       },

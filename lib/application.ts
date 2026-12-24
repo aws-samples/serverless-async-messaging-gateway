@@ -77,7 +77,7 @@ export class Application extends Construct {
     });
 
     const sampleHandler = new nodejs.NodejsFunction(this, "sample", {
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       timeout: cdk.Duration.minutes(15),
       role: role,
@@ -96,7 +96,7 @@ export class Application extends Construct {
         banner:
           "import { createRequire } from 'module';const require = createRequire(import.meta.url);",
         format: nodejs.OutputFormat.ESM,
-        target: "node24",
+        target: "node26",
         minify: true,
         sourceMap: true,
       },

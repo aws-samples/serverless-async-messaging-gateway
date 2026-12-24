@@ -6,7 +6,7 @@
 
 ## AWS Services
 - API Gateway (REST + WebSocket)
-- Lambda (Node.js 24, ARM64)
+- Lambda (Node.js 26, ARM64)
 - DynamoDB (on-demand billing)
 - SQS FIFO queues
 - Step Functions (Express workflows)
@@ -18,7 +18,8 @@
 ## Languages & Runtime
 - TypeScript for CDK constructs
 - JavaScript (ESM `.mjs`) for Lambda functions
-- Node.js 24.x runtime
+- Node.js 26.x Lambda runtime (the newest LTS)
+- Toolchain (build, synth, tests, CLI) on Node.js 24 or a newer LTS
 
 ## Key Libraries
 - `aws-cdk-lib` - CDK constructs

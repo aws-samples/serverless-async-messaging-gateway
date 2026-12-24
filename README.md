@@ -129,7 +129,8 @@ the user ID and the username at the context.
 
 ## Deployment and tests
 
-The deployment was tested with Node.js 24 and AWS Cloud Development Kit (CDK)
+The Lambda functions run on Node.js 26, the newest LTS. The build and deploy
+tooling runs on Node.js 24 or a newer LTS, with AWS Cloud Development Kit (CDK)
 v2.
 
 ### Deployment
@@ -150,7 +151,7 @@ v2.
 3. Execute the deploy step:
 
     ```sh
-    cdk deploy
+    npx cdk deploy
     ```
 
     For development and test environments, you can pass the `destroy-all`
@@ -158,7 +159,7 @@ v2.
     DynamoDB tables and the KMS key:
 
     ```sh
-    cdk deploy -c destroy-all=true
+    npx cdk deploy -c destroy-all=true
     ```
 
 ### Testing
@@ -217,7 +218,7 @@ To test, you will use a Node.js script (`bin/msg.mjs`). Follow these steps:
 Run:
 
 ```sh
-cdk destroy
+npx cdk destroy
 ```
 
 If you deployed with the `destroy-all` context option, `cdk destroy` also

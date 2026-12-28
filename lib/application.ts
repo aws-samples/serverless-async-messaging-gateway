@@ -114,8 +114,9 @@ export class Application extends Construct {
    * - message {string}: the message to send.
    * - wait {number}: the number of seconds to wait before sending the message.
    *
-   * The recipient is the caller: the integration passes the sub claim of the
-   * caller's ID token to the Lambda function. A userId in the body is ignored.
+   * userId is the recipient. When it is missing, the recipient is the caller:
+   * the integration passes the sub claim of the caller's ID token to the
+   * Lambda function as callerId.
    */
   private createRestApi(
     appFn: lambda.IFunction,
@@ -171,9 +172,9 @@ export class Application extends Construct {
     const lambdaIntegration = new apigateway.LambdaIntegration(appFn, {
       proxy: false,
       requestTemplates: {
-        // The recipient is the caller, from the sub claim of the ID token.
+        // callerId is the default recipient, from the sub claim of the ID token.
         "application/json":
-          '{"body": "$util.escapeJavaScript($input.json(\'$\'))", "userId": "$util.escapeJavaScript($context.authorizer.claims.sub)"}',
+          '{"body": "$util.escapeJavaScript($input.json(\'$\'))", "callerId": "$util.escapeJavaScript($context.authorizer.claims.sub)"}',
       },
       requestParameters: {
         "integration.request.header.X-Amz-Invocation-Type": "'Event'",

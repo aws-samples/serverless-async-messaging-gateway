@@ -319,11 +319,16 @@ program
       .env("ID_TOKEN")
       .makeOptionMandatory(),
   )
+  .option(
+    "-r, --recipient <user-id>",
+    "the recipient's Cognito user ID (sub); defaults to yourself",
+  )
   .argument("<string...>", "message to send")
   .action(async (args, options) => {
-    const userId = JSON.parse(
-      Buffer.from(options.token.split(".")[1], "base64").toString(),
-    ).sub;
+    const userId =
+      options.recipient ??
+      JSON.parse(Buffer.from(options.token.split(".")[1], "base64").toString())
+        .sub;
 
     console.warn(`Sending message to ${userId}...`);
     const response = await new Promise((resolve, reject) => {
@@ -368,6 +373,7 @@ program
       req.write(
         JSON.stringify({
           wait: options.wait,
+          ...(options.recipient ? { userId: options.recipient } : {}),
           message: args.join(" "),
         }),
       );

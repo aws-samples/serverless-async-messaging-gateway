@@ -2100,7 +2100,7 @@
         "Name": "Process"
       }
     },
-    "SampleAppProcessDeployment8C737E86dc794d0f19db1d534557872862540f80": {
+    "SampleAppProcessDeployment8C737E8698501798d7c8400fcf98cc36f5848273": {
       "Type": "AWS::ApiGateway::Deployment",
       "Properties": {
         "Description": "Automatically created by the RestApi construct",
@@ -2149,7 +2149,7 @@
           "Format": "{\"requestId\":\"$context.requestId\",\"ip\":\"$context.identity.sourceIp\",\"user\":\"$context.identity.user\",\"caller\":\"$context.identity.caller\",\"requestTime\":\"$context.requestTime\",\"httpMethod\":\"$context.httpMethod\",\"resourcePath\":\"$context.resourcePath\",\"status\":\"$context.status\",\"protocol\":\"$context.protocol\",\"responseLength\":\"$context.responseLength\"}"
         },
         "DeploymentId": {
-          "Ref": "SampleAppProcessDeployment8C737E86dc794d0f19db1d534557872862540f80"
+          "Ref": "SampleAppProcessDeployment8C737E8698501798d7c8400fcf98cc36f5848273"
         },
         "MethodSettings": [
           {
@@ -2281,7 +2281,7 @@
             "integration.request.header.X-Amz-Invocation-Type": "'Event'"
           },
           "RequestTemplates": {
-            "application/json": "{\"body\": \"$util.escapeJavaScript($input.json('$'))\", \"userId\": \"$util.escapeJavaScript($context.authorizer.claims.sub)\"}"
+            "application/json": "{\"body\": \"$util.escapeJavaScript($input.json('$'))\", \"callerId\": \"$util.escapeJavaScript($context.authorizer.claims.sub)\"}"
           },
           "Type": "AWS",
           "Uri": {

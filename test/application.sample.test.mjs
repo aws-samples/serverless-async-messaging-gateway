@@ -34,37 +34,40 @@ afterEach(() => {
  * Builds the event the Process integration request template sends.
  *
  * @param {any} body the request body the caller sent.
- * @param {string | undefined} userId the caller's sub claim, as the template sets it.
+ * @param {string | undefined} callerId the caller's sub claim, as the template sets it.
  * @returns {any} the invocation event.
  */
-function processEvent(body, userId) {
+function processEvent(body, callerId) {
   const event = { body: JSON.stringify(body) };
-  if (userId !== undefined) event.userId = userId;
+  if (callerId !== undefined) event.callerId = callerId;
   return event;
 }
 
-test("sends the message to the caller from the event, ignoring a userId in the body", async () => {
+/** The body of the request the handler sent to the Message API. */
+function sentBody() {
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const [, request] = fetchMock.mock.calls[0].arguments;
+  return JSON.parse(request.body);
+}
+
+test("sends the message to the userId in the body when it is set", async () => {
   const response = await handler(
-    processEvent({ message: "hello", wait: 0, userId: "someone-else" }, "caller-sub"),
+    processEvent({ message: "hello", wait: 0, userId: "other-user" }, "caller-sub"),
   );
 
   assert.equal(response.statusCode, 200);
-  assert.equal(fetchMock.mock.callCount(), 1);
-  const [, request] = fetchMock.mock.calls[0].arguments;
-  assert.deepEqual(JSON.parse(request.body), { userId: "caller-sub", message: "hello" });
+  assert.deepEqual(sentBody(), { userId: "other-user", message: "hello" });
 });
 
-test("an empty userId from the template is rejected and nothing is sent", async () => {
+test("sends the message to the caller when the body has no userId", async () => {
+  const response = await handler(processEvent({ message: "hello", wait: 0 }, "caller-sub"));
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(sentBody(), { userId: "caller-sub", message: "hello" });
+});
+
+test("no recipient (no userId and an empty callerId) is rejected and nothing is sent", async () => {
   const response = await handler(processEvent({ message: "hello", wait: 0 }, ""));
-
-  assert.equal(response.statusCode, 400);
-  assert.equal(fetchMock.mock.callCount(), 0);
-});
-
-test("a missing userId is rejected and nothing is sent", async () => {
-  const response = await handler(
-    processEvent({ message: "hello", wait: 0, userId: "someone-else" }, undefined),
-  );
 
   assert.equal(response.statusCode, 400);
   assert.equal(fetchMock.mock.callCount(), 0);

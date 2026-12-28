@@ -218,7 +218,7 @@ To test, you will use a Node.js script (`bin/msg.mjs`). Follow these steps:
        `node bin/msg.mjs send-message "Serverless is cool" -w 20`
 
        The message goes to you. To send it to another user, like in a
-       messaging app, add `-r <user-id>` with that user's Cognito user ID
+       messaging app, add `--to <user-id>` with that user's Cognito user ID
        (`sub`). The sample application accepts any user ID from any signed-in
        user; a real application would check who may send to whom.
 

@@ -320,13 +320,13 @@ program
       .makeOptionMandatory(),
   )
   .option(
-    "-r, --recipient <user-id>",
+    "--to <user-id>",
     "the recipient's Cognito user ID (sub); defaults to yourself",
   )
   .argument("<string...>", "message to send")
   .action(async (args, options) => {
     const userId =
-      options.recipient ??
+      options.to ??
       JSON.parse(Buffer.from(options.token.split(".")[1], "base64").toString())
         .sub;
 
@@ -373,7 +373,7 @@ program
       req.write(
         JSON.stringify({
           wait: options.wait,
-          ...(options.recipient ? { userId: options.recipient } : {}),
+          ...(options.to ? { userId: options.to } : {}),
           message: args.join(" "),
         }),
       );

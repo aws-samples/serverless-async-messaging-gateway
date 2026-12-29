@@ -26,5 +26,12 @@ export class ServerlessAsyncMessagingGatewayStack extends cdk.Stack {
     });
 
     gateway.grantInvoke(app.lambdaFn);
+
+    // The GetToken and Process stages log to CloudWatch, so they need the
+    // account's CloudWatch Logs role set first.
+    gateway.addAccountDependency(
+      authentication.getTokenApi.deploymentStage,
+      app.processApi.deploymentStage,
+    );
   }
 }

@@ -30,9 +30,9 @@ const FEATURE_FLAGS = readJson("cdk.json").context as Record<string, unknown>;
 /**
  * Synthesizes the stack in a fresh app, without Lambda bundling.
  *
- * The context is the cdk.json feature flags plus the app settings of
- * cdk.context.json. Bundling is skipped, so no esbuild, Docker or AWS
- * credentials are needed.
+ * The context is the cdk.json feature flags plus max-message-size and
+ * api-log-level, which this helper sets. Bundling is skipped, so no esbuild,
+ * Docker or AWS credentials are needed.
  *
  * @param contextOverrides context values that replace or add to the defaults.
  * @returns the template of the synthesized stack.
@@ -163,4 +163,98 @@ test("without destroy-all, the tables are kept", () => {
   template.allResources("AWS::DynamoDB::GlobalTable", {
     DeletionPolicy: "Retain",
   });
+});
+
+test("the Connections stream retries a failing record at most 2 times", () => {
+  const template = synthTemplate();
+
+  template.resourceCountIs("AWS::Lambda::EventSourceMapping", 1);
+  template.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+    MaximumRetryAttempts: 2,
+  });
+});
+
+/**
+ * Asserts that both request models, Message and Process, limit the message
+ * to the given length.
+ *
+ * @param template the synthesized template.
+ * @param maxLength the expected maximum length of the message.
+ */
+function assertMessageMaxLength(template: Template, maxLength: number): void {
+  template.resourceCountIs("AWS::ApiGateway::Model", 2);
+  template.allResourcesProperties("AWS::ApiGateway::Model", {
+    Schema: Match.objectLike({
+      properties: Match.objectLike({
+        message: Match.objectLike({ maxLength }),
+      }),
+    }),
+  });
+}
+
+test("an unset max-message-size limits messages to 1024", () => {
+  const template = synthTemplate({ "max-message-size": undefined });
+
+  assertMessageMaxLength(template, 1024);
+});
+
+test("a max-message-size of digits is read as a number", () => {
+  const template = synthTemplate({ "max-message-size": "2048" });
+
+  assertMessageMaxLength(template, 2048);
+});
+
+for (const invalid of ["abc", 0, -5]) {
+  test(`a max-message-size of ${JSON.stringify(invalid)} fails the synth`, () => {
+    assert.throws(() => synthTemplate({ "max-message-size": invalid }), {
+      message: `Invalid max-message-size: ${invalid}. It must be a positive integer.`,
+    });
+  });
+}
+
+// The committed template snapshot, relative to the project root.
+const SNAPSHOT_FILE = path.join(ROOT_DIR, "test", "__snapshots__", "stack.template.json");
+
+// The placeholder that replaces values that change with every source edit.
+const ASSET_PLACEHOLDER = "<asset>";
+
+/**
+ * Replaces the values that change with every source edit by a placeholder:
+ * every Lambda function's Code.S3Key and every aws:asset:* metadata value.
+ *
+ * @param template the synthesized template as JSON.
+ * @returns a masked deep copy of the template.
+ */
+function maskAssets(template: Record<string, unknown>): Record<string, unknown> {
+  const masked = structuredClone(template);
+  const resources = (masked.Resources ?? {}) as Record<string, Record<string, any>>;
+  for (const resource of Object.values(resources)) {
+    if (resource.Type === "AWS::Lambda::Function" && resource.Properties?.Code?.S3Key !== undefined) {
+      resource.Properties.Code.S3Key = ASSET_PLACEHOLDER;
+    }
+    const metadata = (resource.Metadata ?? {}) as Record<string, unknown>;
+    for (const key of Object.keys(metadata)) {
+      if (key.startsWith("aws:asset:")) {
+        metadata[key] = ASSET_PLACEHOLDER;
+      }
+    }
+  }
+  return masked;
+}
+
+test("the masked template matches the committed snapshot", () => {
+  const masked = maskAssets(synthTemplate().toJSON());
+
+  if (process.env.UPDATE_SNAPSHOT === "1") {
+    fs.mkdirSync(path.dirname(SNAPSHOT_FILE), { recursive: true });
+    fs.writeFileSync(SNAPSHOT_FILE, `${JSON.stringify(masked, null, 2)}\n`);
+    return;
+  }
+
+  const snapshot = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, "utf8")) as unknown;
+  assert.deepStrictEqual(
+    masked,
+    snapshot,
+    "The template changed. If the change is intended, run: UPDATE_SNAPSHOT=1 node --test test/serverless-async-messaging-gateway.test.js",
+  );
 });

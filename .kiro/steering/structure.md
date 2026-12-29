@@ -9,7 +9,7 @@
 │   ├── authentication.Generator.mjs    # Lambda: generate temp tokens
 │   ├── authentication.Authorizer.mjs   # Lambda: WebSocket authorizer
 │   ├── application.ts            # Sample app construct
-│   ├── application.sample.cjs    # Lambda: sample async task
+│   ├── application.sample.mjs    # Lambda: sample async task
 │   └── utils.ts                  # Shared utilities
 ├── assets/
 │   └── SendMessage.asl           # Step Functions workflow (ASL)

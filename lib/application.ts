@@ -29,6 +29,9 @@ export class Application extends Construct {
   // The Lambda function to simulate an application.
   public readonly lambdaFn: lambda.IFunction;
 
+  // The REST API of the sample application
+  public readonly processApi: apigateway.RestApi;
+
   /**
    * Constructs the sample application
    */
@@ -37,6 +40,7 @@ export class Application extends Construct {
 
     this.lambdaFn = this.createApp(props.messageUrl);
     const restApi = this.createRestApi(this.lambdaFn, props.userPool);
+    this.processApi = restApi;
 
     new cdk.CfnOutput(this, "ApiUrl", {
       value: restApi.urlForPath("/" + PROCESS_PATH),
@@ -54,27 +58,12 @@ export class Application extends Construct {
       assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
     });
 
-    role.addToPolicy(
-      new iam.PolicyStatement({
-        actions: [
-          "logs:CreateLogGroup",
-          "logs:CreateLogStream",
-          "logs:PutLogEvents",
-        ],
-        resources: ["*"],
-      }),
-    );
-
-    utils.acknowledgeNag(role, {
-      id: "AwsSolutions-IAM5[Resource::*]",
-      reason:
-        "The Lambda function name is not known before deployment, so wildcard is used.",
-    });
-
     const sampleLogGroup = new logs.LogGroup(this, "sampleLogGroup", {
       retention: logs.RetentionDays.ONE_DAY,
       removalPolicy: utils.getRemovalPolicy(this.node),
     });
+
+    sampleLogGroup.grantWrite(role);
 
     const sampleHandler = new nodejs.NodejsFunction(this, "sample", {
       runtime: lambda.Runtime.NODEJS_26_X,
@@ -122,9 +111,12 @@ export class Application extends Construct {
    * - /process: a POST endpoint to send the message. The message is processed asynchronously, so the client doesn't need to wait for the return.
    *
    * The payload needs to have the following properties:
-   * - userId {string}: the user ID from the Cognito User Pool.
    * - message {string}: the message to send.
    * - wait {number}: the number of seconds to wait before sending the message.
+   *
+   * userId is the recipient. When it is missing, the recipient is the caller:
+   * the integration passes the sub claim of the caller's ID token to the
+   * Lambda function as callerId.
    */
   private createRestApi(
     appFn: lambda.IFunction,
@@ -169,7 +161,7 @@ export class Application extends Construct {
             type: apigateway.JsonSchemaType.NUMBER,
           },
         },
-        required: ["userId", "message", "wait"],
+        required: ["message", "wait"],
         additionalProperties: false,
       },
     });
@@ -180,8 +172,9 @@ export class Application extends Construct {
     const lambdaIntegration = new apigateway.LambdaIntegration(appFn, {
       proxy: false,
       requestTemplates: {
+        // callerId is the default recipient, from the sub claim of the ID token.
         "application/json":
-          '{"body": "$util.escapeJavaScript($input.json(\'$\'))"}',
+          '{"body": "$util.escapeJavaScript($input.json(\'$\'))", "callerId": "$util.escapeJavaScript($context.authorizer.claims.sub)"}',
       },
       requestParameters: {
         "integration.request.header.X-Amz-Invocation-Type": "'Event'",
@@ -189,14 +182,6 @@ export class Application extends Construct {
       integrationResponses: [
         {
           statusCode: "202",
-        },
-        {
-          statusCode: "500",
-          selectionPattern: ".*Error sending message.*",
-        },
-        {
-          statusCode: "400",
-          selectionPattern: ".*Missing required parameters.*",
         },
       ],
       passthroughBehavior: apigateway.PassthroughBehavior.NEVER,
@@ -209,12 +194,6 @@ export class Application extends Construct {
       methodResponses: [
         {
           statusCode: "202",
-        },
-        {
-          statusCode: "500",
-        },
-        {
-          statusCode: "400",
         },
       ],
       requestValidatorOptions: {

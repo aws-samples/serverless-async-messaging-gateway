@@ -1,13 +1,10 @@
 {
   "name": "serverless-async-messaging-gateway",
   "version": "0.1.0",
-  "bin": {
-    "serverless-async-messaging-gateway": "bin/serverless-async-messaging-gateway.js"
-  },
   "scripts": {
     "build": "tsc",
     "watch": "tsc -w",
-    "test": "tsc && node --test \"test/**/*.test.js\"",
+    "test": "tsc && node --test \"test/**/*.test.js\" \"test/**/*.test.mjs\"",
     "cdk": "cdk"
   },
   "devDependencies": {
@@ -15,6 +12,9 @@
     "@aws-lambda-powertools/logger": "2.37.0",
     "@aws-sdk/client-cloudformation": "^3.1195.0",
     "@aws-sdk/client-cognito-identity-provider": "^3.1195.0",
+    "@aws-sdk/client-dynamodb": "^3.1196.0",
+    "@aws-sdk/client-sqs": "^3.1196.0",
+    "@aws-sdk/credential-provider-node": "^3.973.2",
     "@smithy/signature-v4": "^5.7.6",
     "@types/node": "^24.19.5",
     "@types/source-map-support": "^0.5.10",

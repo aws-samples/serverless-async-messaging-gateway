@@ -25,11 +25,14 @@ export interface AuthenticationProps {
  * Creates the authentication component.
  */
 export class Authentication extends Construct {
-  // The Congnito User Pool to authenticate the users.
+  // The Cognito User Pool to authenticate the users.
   public readonly userPool: cognito.IUserPool;
 
   // The Lambda authorizer to validate the temp token from the query string
   public readonly tokenAuthorizerFn: lambda.IFunction;
+
+  // The REST API to request the temporary token
+  public readonly getTokenApi: apigateway.RestApi;
 
   /**
    * Constructs the authentication component.
@@ -50,6 +53,7 @@ export class Authentication extends Construct {
       kms,
       this.userPool,
     );
+    this.getTokenApi = api;
 
     this.tokenAuthorizerFn = this.createTokenAuthorizerLambda(
       props.service,
@@ -166,7 +170,7 @@ export class Authentication extends Construct {
    * @returns reference to the REST API.
    *
    * @remarks
-   * The API Gatewat REST API is created with the following resources
+   * The API Gateway REST API is created with the following resources
    * - /tokens: a GET endpoint to request the temporary token.
    */
   private createGetTokenApi(
@@ -181,27 +185,12 @@ export class Authentication extends Construct {
       assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
     });
 
-    role.addToPolicy(
-      new iam.PolicyStatement({
-        actions: [
-          "logs:CreateLogGroup",
-          "logs:CreateLogStream",
-          "logs:PutLogEvents",
-        ],
-        resources: ["*"],
-      }),
-    );
-
-    utils.acknowledgeNag(role, {
-      id: "AwsSolutions-IAM5[Resource::*]",
-      reason:
-        "The Lambda function name is not known before deployment, so wildcard is used.",
-    });
-
     const generatorLogGroup = new logs.LogGroup(this, "GeneratorLogGroup", {
       retention: logs.RetentionDays.ONE_DAY,
       removalPolicy: utils.getRemovalPolicy(this.node),
     });
+
+    generatorLogGroup.grantWrite(role);
 
     const lambdaFn = new nodejs.NodejsFunction(this, "Generator", {
       architecture: lambda.Architecture.ARM_64,
@@ -297,7 +286,7 @@ export class Authentication extends Construct {
    * @param service the name of the service to validate the issuer and audience of the encrypted token.
    * @param tokensTable the DynamoDB table that stores the token.
    * @param kms the key to decrypt the token.
-   * @returns the referenve to the Lambda function.
+   * @returns the reference to the Lambda function.
    */
   private createTokenAuthorizerLambda(
     service: string,
@@ -308,27 +297,12 @@ export class Authentication extends Construct {
       assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
     });
 
-    role.addToPolicy(
-      new iam.PolicyStatement({
-        actions: [
-          "logs:CreateLogGroup",
-          "logs:CreateLogStream",
-          "logs:PutLogEvents",
-        ],
-        resources: ["*"],
-      }),
-    );
-
-    utils.acknowledgeNag(role, {
-      id: "AwsSolutions-IAM5[Resource::*]",
-      reason:
-        "The Lambda function name is not known before deployment, so wildcard is used.",
-    });
-
     const authorizerLogGroup = new logs.LogGroup(this, "AuthorizerLogGroup", {
       retention: logs.RetentionDays.ONE_DAY,
       removalPolicy: utils.getRemovalPolicy(this.node),
     });
+
+    authorizerLogGroup.grantWrite(role);
 
     const lambdaFn = new nodejs.NodejsFunction(this, "Authorizer", {
       architecture: lambda.Architecture.ARM_64,

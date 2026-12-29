@@ -59,7 +59,7 @@
               {
                 "ErrorEquals": ["ApiGateway.410"],
                 "Next": "Store message",
-                "Comment": "410 - not connected",
+                "Comment": "Of the send errors, only 410 Gone stores the message: the user is not connected. A stale connection ID stays in Connections until the user connects again. Any other error fails the execution, so SQS delivers the message again and, after 3 receives, moves it to the dead-letter queue.",
                 "Output": {
                   "body": "{% $states.input.body %}",
                   "result": {

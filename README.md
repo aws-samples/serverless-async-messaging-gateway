@@ -8,7 +8,7 @@ sends the messages to the clients through WebSockets. The gateway also holds the
 messages, if there is any delivery issue, to send them when the client
 reconnects.
 
-This solutions has three components:
+This solution has three components:
 
 - The messaging gateway
 
@@ -54,7 +54,7 @@ enqueues the message at the _Messages_ FIFO SQS queue where the message group ID
 is the destination user's ID (in this sample, the Cognito's user ID) so a
 sequence of results or notifications are kept in order.
 
-4\) An EventBridge pipes polls the FIFO queue messages and starts synchronously
+4\) An EventBridge pipe polls the FIFO queue messages and starts synchronously
 the _SendMessage_ Step Function to deliver the message. The execution is
 synchronous and one message at a time to avoid out of order message delivery.
 
@@ -62,14 +62,18 @@ synchronous and one message at a time to avoid out of order message delivery.
 user.
 
 6\) If the websocket's connection ID is found, the workflow tries to send the
-the message to the user. If it is successful, the workflow finishes here.
+message to the user. If it is successful, the workflow finishes here.
 
-7\) If there is any error, the message goes to the store message step.
+7\) If the send returns `410 Gone`, the user is not connected anymore and the
+message goes to the store message step. Any other delivery error fails the
+execution: SQS delivers the message again, and after 3 receives it moves the
+message to the dead-letter queue.
 
-8\) If the connection ID is not found or there is any error, the message is
-stored at the _Messages_ table to be delivered when the user reconnects.
+8\) If the connection ID is not found or the send returned `410 Gone`, the
+message is stored at the _Messages_ table to be delivered when the user
+reconnects. No other error stores the message.
 
-9\) When the users connects (step 1), the connection ID is stored at the
+9\) When the user connects (step 1), the connection ID is stored at the
 _Connections_ table. Through DynamoDB streams, the _SendUnsentMessages_ Lambda
 function is invoked to requeue the pending messages for the user.
 
@@ -136,7 +140,7 @@ v2.
 ### Deployment
 
 1. Authenticate your shell with AWS. Make sure to set the default AWS region in
-   your environment setting the `AWS_DEFAULT_REGION` environment variable.:
+   your environment setting the `AWS_DEFAULT_REGION` environment variable:
 
     ```sh
     export AWS_DEFAULT_REGION=<region>
@@ -148,7 +152,14 @@ v2.
    npm install
    ```
 
-3. Execute the deploy step:
+3. Bootstrap the AWS CDK in your account and region. This is needed only once
+   per account and region:
+
+    ```sh
+    npx cdk bootstrap
+    ```
+
+4. Execute the deploy step:
 
     ```sh
     npx cdk deploy
@@ -206,12 +217,17 @@ To test, you will use a Node.js script (`bin/msg.mjs`). Follow these steps:
 
        `node bin/msg.mjs send-message "Serverless is cool" -w 20`
 
+       The message goes to you. To send it to another user, like in a
+       messaging app, add `--to <user-id>` with that user's Cognito user ID
+       (`sub`). The sample application accepts any user ID from any signed-in
+       user; a real application would check who may send to whom.
+
 6. Stop the WebSocket connection created at step 4.
 
 7. Send 3 to 5 different messages as you did in step 5.3 in the second terminal.
 
 8. Reconnect the WebSocket in the first terminal as you did in step 4 and check
-   if you receive the messages that were sent in step 5.3.
+   if you receive the messages that were sent in step 7.
 
 ### Clean up
 
@@ -221,21 +237,48 @@ Run:
 npx cdk destroy
 ```
 
-If you deployed with the `destroy-all` context option, `cdk destroy` also
-removes the CloudWatch Logs groups, and no other action is needed.
+If you deployed without the `destroy-all` context option, `cdk destroy` keeps
+these resources. To remove them:
 
-If you deployed without that option, the log groups are retained. To remove
-them, access the CloudWatch Logs console and delete the log groups that have
-_ServerlessAsyncMessaging_ in the name, which includes
-_/aws/vendedlogs/states/ServerlessAsyncMessagingGatewayStack-SendMessage_.
+- The 3 DynamoDB tables (_Connections_, _Messages_ and _TempTokens_): delete
+  them in the DynamoDB console.
+- The KMS key that encrypts the temporary tokens: schedule its deletion in the
+  AWS KMS console. KMS deletes the key only after the waiting period you choose
+  (7 to 30 days), not at once.
+- The Cognito user pool: delete it in the Amazon Cognito console.
+- The CloudWatch Logs groups of the stack: the 4 Lambda function log groups,
+  the 4 API access log groups and the Step Functions log group
+  _/aws/vendedlogs/states/ServerlessAsyncMessagingGatewayStack-SendMessage_.
+  Delete them in the CloudWatch Logs console; they have
+  _ServerlessAsyncMessaging_ in the name.
+
+If you deployed with the `destroy-all` context option, `cdk destroy` also
+removes the resources above, except that the KMS key is scheduled for
+deletion: it stays in the pending deletion state for the waiting period and
+is deleted after it, not at once.
+
+With or without `destroy-all`, these are left behind and you remove them by
+hand:
+
+- The API Gateway execution log groups. API Gateway creates them outside the
+  stack, so `cdk destroy` can't delete them: one
+  `API-Gateway-Execution-Logs_<api-id>/prod` for each of the 3 REST APIs
+  (_Message_, _GetToken_ and _Process_), and `/aws/apigateway/<api-id>/prod`
+  for the WebSocket API. Delete them in the CloudWatch Logs console.
+- The account-wide API Gateway CloudWatch Logs role setting. The stack sets it
+  for the account and region, and after the stack is deleted it still names
+  the deleted role. First check whether other APIs in the account and region
+  log to CloudWatch and rely on it. Then either clear the setting, or point it
+  at an existing role, in the API Gateway console under **Settings**, or with
+  `aws apigateway update-account`.
 
 ### Troubleshooting
 
 1. ``InvalidPasswordException``
 
-    If you have encountered the "Invalid Password Exception", make sure to
-    delete the default user "testUser" at the Amazon Cognito user pool and
-    restart the deployment through step 1 respecting the password policy.
+    If you have encountered the "Invalid Password Exception", delete the
+    default user `testUser` in the Amazon Cognito user pool, then restart from
+    Testing step 1 with a password that meets the policy in step 2.
 
 ## Security
 

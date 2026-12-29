@@ -1,0 +1,2576 @@
+{
+  "Resources": {
+    "AuthenticationUserPool28698864": {
+      "Type": "AWS::Cognito::UserPool",
+      "Properties": {
+        "AccountRecoverySetting": {
+          "RecoveryMechanisms": [
+            {
+              "Name": "admin_only",
+              "Priority": 1
+            }
+          ]
+        },
+        "AdminCreateUserConfig": {
+          "AllowAdminCreateUserOnly": false
+        },
+        "AutoVerifiedAttributes": [
+          "email"
+        ],
+        "EmailVerificationMessage": "The verification code to your new account is {####}",
+        "EmailVerificationSubject": "Verify your new account",
+        "Policies": {
+          "PasswordPolicy": {
+            "MinimumLength": 8,
+            "RequireNumbers": true,
+            "RequireSymbols": true,
+            "RequireUppercase": true
+          }
+        },
+        "SmsVerificationMessage": "The verification code to your new account is {####}",
+        "UsernameConfiguration": {
+          "CaseSensitive": false
+        },
+        "VerificationMessageTemplate": {
+          "DefaultEmailOption": "CONFIRM_WITH_CODE",
+          "EmailMessage": "The verification code to your new account is {####}",
+          "EmailSubject": "Verify your new account",
+          "SmsMessage": "The verification code to your new account is {####}"
+        }
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "AuthenticationUserPoolClientAE5A21E2": {
+      "Type": "AWS::Cognito::UserPoolClient",
+      "Properties": {
+        "AllowedOAuthFlows": [
+          "implicit",
+          "code"
+        ],
+        "AllowedOAuthFlowsUserPoolClient": true,
+        "AllowedOAuthScopes": [
+          "profile",
+          "phone",
+          "email",
+          "openid",
+          "aws.cognito.signin.user.admin"
+        ],
+        "CallbackURLs": [
+          "https://example.com"
+        ],
+        "ExplicitAuthFlows": [
+          "ALLOW_USER_PASSWORD_AUTH",
+          "ALLOW_ADMIN_USER_PASSWORD_AUTH",
+          "ALLOW_CUSTOM_AUTH",
+          "ALLOW_USER_SRP_AUTH",
+          "ALLOW_REFRESH_TOKEN_AUTH"
+        ],
+        "SupportedIdentityProviders": [
+          "COGNITO"
+        ],
+        "UserPoolId": {
+          "Ref": "AuthenticationUserPool28698864"
+        }
+      }
+    },
+    "AuthenticationTempTokens691AEE0C": {
+      "Type": "AWS::DynamoDB::GlobalTable",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "token",
+            "AttributeType": "S"
+          }
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [
+          {
+            "AttributeName": "token",
+            "KeyType": "HASH"
+          }
+        ],
+        "Replicas": [
+          {
+            "Region": {
+              "Ref": "AWS::Region"
+            }
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "AttributeName": "ttl",
+          "Enabled": true
+        }
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "AuthenticationKey4DEDF70C": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Statement": [
+            {
+              "Action": "kms:*",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition"
+                      },
+                      ":iam::",
+                      {
+                        "Ref": "AWS::AccountId"
+                      },
+                      ":root"
+                    ]
+                  ]
+                }
+              },
+              "Resource": "*"
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "KeySpec": "SYMMETRIC_DEFAULT",
+        "KeyUsage": "ENCRYPT_DECRYPT"
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "AuthenticationGeneratorRole25ED33D9": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "AuthenticationGeneratorRoleDefaultPolicy723F6FB6": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuthenticationGeneratorLogGroupD8FD4733",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "dynamodb:BatchWriteItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuthenticationTempTokens691AEE0C",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "AuthenticationGeneratorRoleDefaultPolicy723F6FB6",
+        "Roles": [
+          {
+            "Ref": "AuthenticationGeneratorRole25ED33D9"
+          }
+        ]
+      }
+    },
+    "AuthenticationGeneratorLogGroupD8FD4733": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "AuthenticationGeneratorBE47281D": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Architectures": [
+          "arm64"
+        ],
+        "Code": {
+          "S3Bucket": {
+            "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+          },
+          "S3Key": "<asset>"
+        },
+        "Environment": {
+          "Variables": {
+            "TOKENS_TABLE": {
+              "Ref": "AuthenticationTempTokens691AEE0C"
+            },
+            "KEY_ID": {
+              "Ref": "AuthenticationKey4DEDF70C"
+            },
+            "SERVICE": "auth",
+            "NODE_OPTIONS": "--enable-source-maps",
+            "POWERTOOLS_SERVICE_NAME": "token-generator"
+          }
+        },
+        "Handler": "index.handler",
+        "Layers": [
+          {
+            "Ref": "SsmParameterValueawsservicepowertoolstypescriptgenericall2370C96584B6F00A464EAD1953AFF4B05118Parameter"
+          }
+        ],
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "AuthenticationGeneratorLogGroupD8FD4733"
+          }
+        },
+        "Role": {
+          "Fn::GetAtt": [
+            "AuthenticationGeneratorRole25ED33D9",
+            "Arn"
+          ]
+        },
+        "Runtime": "nodejs26.x"
+      },
+      "DependsOn": [
+        "AuthenticationGeneratorRoleDefaultPolicy723F6FB6",
+        "AuthenticationGeneratorRole25ED33D9"
+      ]
+    },
+    "AuthenticationExecutionPolicy38D36846": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "kms:Encrypt",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuthenticationKey4DEDF70C",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "AuthenticationExecutionPolicy38D36846",
+        "Roles": [
+          {
+            "Ref": "AuthenticationGeneratorRole25ED33D9"
+          }
+        ]
+      }
+    },
+    "AuthenticationCognitoAuthorizerAB5E0CE0": {
+      "Type": "AWS::ApiGateway::Authorizer",
+      "Properties": {
+        "IdentitySource": "method.request.header.Authorization",
+        "Name": "ServerlessAsyncMessagingGatewayStackAuthenticationCognitoAuthorizerF2A97746",
+        "ProviderARNs": [
+          {
+            "Fn::GetAtt": [
+              "AuthenticationUserPool28698864",
+              "Arn"
+            ]
+          }
+        ],
+        "RestApiId": {
+          "Ref": "AuthenticationGetTokenEBDFA4ED"
+        },
+        "Type": "COGNITO_USER_POOLS"
+      }
+    },
+    "AuthenticationApiGatewayAccessLogsA2937992": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "AuthenticationGetTokenEBDFA4ED": {
+      "Type": "AWS::ApiGateway::RestApi",
+      "Properties": {
+        "EndpointConfiguration": {
+          "Types": [
+            "REGIONAL"
+          ]
+        },
+        "Name": "GetToken"
+      }
+    },
+    "AuthenticationGetTokenDeployment9A0833AD63f2e0a9d150b5534b3215cc5f64c74e": {
+      "Type": "AWS::ApiGateway::Deployment",
+      "Properties": {
+        "Description": "Automatically created by the RestApi construct",
+        "RestApiId": {
+          "Ref": "AuthenticationGetTokenEBDFA4ED"
+        }
+      },
+      "DependsOn": [
+        "AuthenticationCognitoAuthorizerAB5E0CE0",
+        "AuthenticationGetTokentokensGETCC90DD7A",
+        "AuthenticationGetTokentokens62D685E8",
+        "AuthenticationGetTokenServerlessAsyncMessagingGatewayStackAuthenticationGetTokentokensGETValidator1F8ABC850FB50141"
+      ],
+      "Metadata": {
+        "aws:cdk:do-not-refactor": true
+      }
+    },
+    "AuthenticationGetTokenDeploymentStageprodBCDFFCE2": {
+      "Type": "AWS::ApiGateway::Stage",
+      "Properties": {
+        "AccessLogSetting": {
+          "DestinationArn": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":logs:",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ":",
+                {
+                  "Ref": "AWS::AccountId"
+                },
+                ":log-group:",
+                {
+                  "Ref": "AuthenticationApiGatewayAccessLogsA2937992"
+                }
+              ]
+            ]
+          },
+          "Format": "{\"requestId\":\"$context.requestId\",\"ip\":\"$context.identity.sourceIp\",\"user\":\"$context.identity.user\",\"caller\":\"$context.identity.caller\",\"requestTime\":\"$context.requestTime\",\"httpMethod\":\"$context.httpMethod\",\"resourcePath\":\"$context.resourcePath\",\"status\":\"$context.status\",\"protocol\":\"$context.protocol\",\"responseLength\":\"$context.responseLength\"}"
+        },
+        "DeploymentId": {
+          "Ref": "AuthenticationGetTokenDeployment9A0833AD63f2e0a9d150b5534b3215cc5f64c74e"
+        },
+        "MethodSettings": [
+          {
+            "DataTraceEnabled": false,
+            "HttpMethod": "*",
+            "LoggingLevel": "ERROR",
+            "ResourcePath": "/*"
+          }
+        ],
+        "RestApiId": {
+          "Ref": "AuthenticationGetTokenEBDFA4ED"
+        },
+        "StageName": "prod"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "AuthenticationGetTokentokens62D685E8": {
+      "Type": "AWS::ApiGateway::Resource",
+      "Properties": {
+        "ParentId": {
+          "Fn::GetAtt": [
+            "AuthenticationGetTokenEBDFA4ED",
+            "RootResourceId"
+          ]
+        },
+        "PathPart": "tokens",
+        "RestApiId": {
+          "Ref": "AuthenticationGetTokenEBDFA4ED"
+        }
+      }
+    },
+    "AuthenticationGetTokentokensGETApiPermissionServerlessAsyncMessagingGatewayStackAuthenticationGetToken5859C3C7GETtokensEB31C90B": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "AuthenticationGeneratorBE47281D",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "AuthenticationGetTokenEBDFA4ED"
+              },
+              "/",
+              {
+                "Ref": "AuthenticationGetTokenDeploymentStageprodBCDFFCE2"
+              },
+              "/GET/tokens"
+            ]
+          ]
+        }
+      }
+    },
+    "AuthenticationGetTokentokensGETApiPermissionTestServerlessAsyncMessagingGatewayStackAuthenticationGetToken5859C3C7GETtokensA3142042": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "AuthenticationGeneratorBE47281D",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "AuthenticationGetTokenEBDFA4ED"
+              },
+              "/test-invoke-stage/GET/tokens"
+            ]
+          ]
+        }
+      }
+    },
+    "AuthenticationGetTokentokensGETCC90DD7A": {
+      "Type": "AWS::ApiGateway::Method",
+      "Properties": {
+        "AuthorizationType": "COGNITO_USER_POOLS",
+        "AuthorizerId": {
+          "Ref": "AuthenticationCognitoAuthorizerAB5E0CE0"
+        },
+        "HttpMethod": "GET",
+        "Integration": {
+          "IntegrationHttpMethod": "POST",
+          "Type": "AWS_PROXY",
+          "Uri": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":apigateway:",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ":lambda:path/2015-03-31/functions/",
+                {
+                  "Fn::GetAtt": [
+                    "AuthenticationGeneratorBE47281D",
+                    "Arn"
+                  ]
+                },
+                "/invocations"
+              ]
+            ]
+          }
+        },
+        "RequestValidatorId": {
+          "Ref": "AuthenticationGetTokenServerlessAsyncMessagingGatewayStackAuthenticationGetTokentokensGETValidator1F8ABC850FB50141"
+        },
+        "ResourceId": {
+          "Ref": "AuthenticationGetTokentokens62D685E8"
+        },
+        "RestApiId": {
+          "Ref": "AuthenticationGetTokenEBDFA4ED"
+        }
+      }
+    },
+    "AuthenticationGetTokenServerlessAsyncMessagingGatewayStackAuthenticationGetTokentokensGETValidator1F8ABC850FB50141": {
+      "Type": "AWS::ApiGateway::RequestValidator",
+      "Properties": {
+        "RestApiId": {
+          "Ref": "AuthenticationGetTokenEBDFA4ED"
+        },
+        "ValidateRequestBody": true,
+        "ValidateRequestParameters": true
+      }
+    },
+    "AuthenticationAuthorizerRoleBDB9655C": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "AuthenticationAuthorizerRoleDefaultPolicy69D3AB0C": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuthenticationAuthorizerLogGroupB3FECA18",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": "kms:Decrypt",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuthenticationKey4DEDF70C",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "dynamodb:BatchWriteItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuthenticationTempTokens691AEE0C",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "AuthenticationAuthorizerRoleDefaultPolicy69D3AB0C",
+        "Roles": [
+          {
+            "Ref": "AuthenticationAuthorizerRoleBDB9655C"
+          }
+        ]
+      }
+    },
+    "AuthenticationAuthorizerLogGroupB3FECA18": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "AuthenticationAuthorizer140DAEE5": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Architectures": [
+          "arm64"
+        ],
+        "Code": {
+          "S3Bucket": {
+            "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+          },
+          "S3Key": "<asset>"
+        },
+        "Environment": {
+          "Variables": {
+            "TOKENS_TABLE": {
+              "Ref": "AuthenticationTempTokens691AEE0C"
+            },
+            "KEY_ID": {
+              "Ref": "AuthenticationKey4DEDF70C"
+            },
+            "SERVICE": "auth",
+            "NODE_OPTIONS": "--enable-source-maps",
+            "POWERTOOLS_SERVICE_NAME": "lambda-authorizer"
+          }
+        },
+        "Handler": "index.handler",
+        "Layers": [
+          {
+            "Ref": "SsmParameterValueawsservicepowertoolstypescriptgenericall2370C96584B6F00A464EAD1953AFF4B05118Parameter"
+          }
+        ],
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "AuthenticationAuthorizerLogGroupB3FECA18"
+          }
+        },
+        "Role": {
+          "Fn::GetAtt": [
+            "AuthenticationAuthorizerRoleBDB9655C",
+            "Arn"
+          ]
+        },
+        "Runtime": "nodejs26.x"
+      },
+      "DependsOn": [
+        "AuthenticationAuthorizerRoleDefaultPolicy69D3AB0C",
+        "AuthenticationAuthorizerRoleBDB9655C"
+      ]
+    },
+    "GatewayConnections0469A7AB": {
+      "Type": "AWS::DynamoDB::GlobalTable",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "userId",
+            "AttributeType": "S"
+          }
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [
+          {
+            "AttributeName": "userId",
+            "KeyType": "HASH"
+          }
+        ],
+        "Replicas": [
+          {
+            "Region": {
+              "Ref": "AWS::Region"
+            }
+          }
+        ],
+        "StreamSpecification": {
+          "StreamViewType": "NEW_IMAGE"
+        }
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "GatewayMessages0A2F60A1": {
+      "Type": "AWS::DynamoDB::GlobalTable",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "userId",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "timestamp",
+            "AttributeType": "N"
+          }
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [
+          {
+            "AttributeName": "userId",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "timestamp",
+            "KeyType": "RANGE"
+          }
+        ],
+        "Replicas": [
+          {
+            "Region": {
+              "Ref": "AWS::Region"
+            }
+          }
+        ]
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "GatewayMessagesDeadLetterQueue3B8B06B2": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "FifoQueue": true
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "GatewayMessagesDeadLetterQueuePolicy3FBD29DB": {
+      "Type": "AWS::SQS::QueuePolicy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sqs:*",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*"
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayMessagesDeadLetterQueue3B8B06B2",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Queues": [
+          {
+            "Ref": "GatewayMessagesDeadLetterQueue3B8B06B2"
+          }
+        ]
+      }
+    },
+    "GatewayMessagesQueueC8378754": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "FifoQueue": true,
+        "RedrivePolicy": {
+          "deadLetterTargetArn": {
+            "Fn::GetAtt": [
+              "GatewayMessagesDeadLetterQueue3B8B06B2",
+              "Arn"
+            ]
+          },
+          "maxReceiveCount": 3
+        }
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "GatewayMessagesQueuePolicyF3DC0662": {
+      "Type": "AWS::SQS::QueuePolicy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sqs:*",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*"
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayMessagesQueueC8378754",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Queues": [
+          {
+            "Ref": "GatewayMessagesQueueC8378754"
+          }
+        ]
+      }
+    },
+    "GatewayCloudWatchRole34305E06": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "apigateway.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "GatewayAccount6D7AA49C": {
+      "Type": "AWS::ApiGateway::Account",
+      "Properties": {
+        "CloudWatchRoleArn": {
+          "Fn::GetAtt": [
+            "GatewayCloudWatchRole34305E06",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "GatewayConnectionsIntegrationRoleF3EB2D83": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "apigateway.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "GatewayConnectionsIntegrationRoleDefaultPolicy2610DD0C": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "dynamodb:PutItem",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayConnections0469A7AB",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "GatewayConnectionsIntegrationRoleDefaultPolicy2610DD0C",
+        "Roles": [
+          {
+            "Ref": "GatewayConnectionsIntegrationRoleF3EB2D83"
+          }
+        ]
+      }
+    },
+    "GatewayWebsocket5BBE42B0": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": "MessagesWebsocket",
+        "ProtocolType": "WEBSOCKET",
+        "RouteSelectionExpression": "$request.body.action"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayWebsocketconnectRouteConnectionsIntegrationD9F4507F": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "GatewayWebsocket5BBE42B0"
+        },
+        "CredentialsArn": {
+          "Fn::GetAtt": [
+            "GatewayConnectionsIntegrationRoleF3EB2D83",
+            "Arn"
+          ]
+        },
+        "IntegrationMethod": "POST",
+        "IntegrationType": "AWS",
+        "IntegrationUri": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":apigateway:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":dynamodb:action/PutItem"
+            ]
+          ]
+        },
+        "PassthroughBehavior": "NEVER",
+        "RequestTemplates": {
+          "$default": {
+            "Fn::Join": [
+              "",
+              [
+                "{\"Item\":{\"userId\":{\"S\":\"$context.authorizer.principalId\"},\"connectionId\":{\"S\":\"$context.connectionId\"}},\"TableName\":\"",
+                {
+                  "Ref": "GatewayConnections0469A7AB"
+                },
+                "\"}"
+              ]
+            ]
+          }
+        },
+        "TemplateSelectionExpression": "\\$default"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayWebsocketconnectRoute3F5D106B": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "GatewayWebsocket5BBE42B0"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "GatewayWebsocketTokenAuthorizer2057129D"
+        },
+        "RouteKey": "$connect",
+        "RouteResponseSelectionExpression": "$default",
+        "Target": {
+          "Fn::Join": [
+            "",
+            [
+              "integrations/",
+              {
+                "Ref": "GatewayWebsocketconnectRouteConnectionsIntegrationD9F4507F"
+              }
+            ]
+          ]
+        }
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayWebsocketconnectRouteResponse80A280D8": {
+      "Type": "AWS::ApiGatewayV2::RouteResponse",
+      "Properties": {
+        "ApiId": {
+          "Ref": "GatewayWebsocket5BBE42B0"
+        },
+        "RouteId": {
+          "Ref": "GatewayWebsocketconnectRoute3F5D106B"
+        },
+        "RouteResponseKey": "$default"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayWebsocketTokenAuthorizer2057129D": {
+      "Type": "AWS::ApiGatewayV2::Authorizer",
+      "Properties": {
+        "ApiId": {
+          "Ref": "GatewayWebsocket5BBE42B0"
+        },
+        "AuthorizerType": "REQUEST",
+        "AuthorizerUri": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":apigateway:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":lambda:path/2015-03-31/functions/",
+              {
+                "Fn::GetAtt": [
+                  "AuthenticationAuthorizer140DAEE5",
+                  "Arn"
+                ]
+              },
+              "/invocations"
+            ]
+          ]
+        },
+        "IdentitySource": [
+          "route.request.querystring.token"
+        ],
+        "Name": "TokenAuthorizer"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayWebsocketServerlessAsyncMessagingGatewayStackGatewayWebsocketTokenAuthorizerFBFD5138Permission66C36CA6": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "AuthenticationAuthorizer140DAEE5",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "GatewayWebsocket5BBE42B0"
+              },
+              "/authorizers/",
+              {
+                "Ref": "GatewayWebsocketTokenAuthorizer2057129D"
+              }
+            ]
+          ]
+        }
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayConnectionsIntegrationResponseADFBD30A": {
+      "Type": "AWS::ApiGatewayV2::IntegrationResponse",
+      "Properties": {
+        "ApiId": {
+          "Ref": "GatewayWebsocket5BBE42B0"
+        },
+        "IntegrationId": {
+          "Ref": "GatewayWebsocketconnectRouteConnectionsIntegrationD9F4507F"
+        },
+        "IntegrationResponseKey": "/200/"
+      }
+    },
+    "GatewayWebsocketAccessLogsD59E78DE": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "GatewayWebsocketStage3FAC57D9": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "AccessLogSettings": {
+          "DestinationArn": {
+            "Fn::GetAtt": [
+              "GatewayWebsocketAccessLogsD59E78DE",
+              "Arn"
+            ]
+          },
+          "Format": "{\"requestId\":\"$context.requestId\",\"ip\":\"$context.identity.sourceIp\",\"user\":\"$context.identity.user\",\"caller\":\"$context.identity.caller\",\"requestTime\":\"$context.requestTime\",\"httpMethod\":\"$context.httpMethod\",\"resourcePath\":\"$context.resourcePath\",\"status\":\"$context.status\",\"protocol\":\"$context.protocol\",\"responseLength\":\"$context.responseLength\"}"
+        },
+        "ApiId": {
+          "Ref": "GatewayWebsocket5BBE42B0"
+        },
+        "AutoDeploy": true,
+        "DefaultRouteSettings": {
+          "DataTraceEnabled": false,
+          "LoggingLevel": "ERROR"
+        },
+        "StageName": "prod"
+      }
+    },
+    "GatewaySendMessageSfnRole39964B0E": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "states.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "GatewaySendMessageSfnRoleDefaultPolicy96CC31FC": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "dynamodb:BatchGetItem",
+                "dynamodb:BatchWriteItem",
+                "dynamodb:ConditionCheckItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable",
+                "dynamodb:GetItem",
+                "dynamodb:GetRecords",
+                "dynamodb:GetShardIterator",
+                "dynamodb:PutItem",
+                "dynamodb:Query",
+                "dynamodb:Scan",
+                "dynamodb:UpdateItem"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayMessages0A2F60A1",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "dynamodb:BatchGetItem",
+                "dynamodb:ConditionCheckItem",
+                "dynamodb:DescribeTable",
+                "dynamodb:GetItem",
+                "dynamodb:GetRecords",
+                "dynamodb:GetShardIterator",
+                "dynamodb:Query",
+                "dynamodb:Scan"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayConnections0469A7AB",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": "execute-api:ManageConnections",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":execute-api:",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":",
+                    {
+                      "Ref": "GatewayWebsocket5BBE42B0"
+                    },
+                    "/prod/POST/@connections/*"
+                  ]
+                ]
+              }
+            },
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewaySendMessageSfnLogEF593176",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "logs:CreateLogDelivery",
+                "logs:DeleteLogDelivery",
+                "logs:DescribeLogGroups",
+                "logs:DescribeResourcePolicies",
+                "logs:GetLogDelivery",
+                "logs:ListLogDeliveries",
+                "logs:PutResourcePolicy",
+                "logs:UpdateLogDelivery",
+                "xray:GetSamplingRules",
+                "xray:GetSamplingTargets",
+                "xray:PutTelemetryRecords",
+                "xray:PutTraceSegments"
+              ],
+              "Effect": "Allow",
+              "Resource": "*"
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "GatewaySendMessageSfnRoleDefaultPolicy96CC31FC",
+        "Roles": [
+          {
+            "Ref": "GatewaySendMessageSfnRole39964B0E"
+          }
+        ]
+      }
+    },
+    "GatewaySendMessageSfnLogEF593176": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": "/aws/vendedlogs/states/ServerlessAsyncMessagingGatewayStack-SendMessage",
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "GatewaySendMessage34C1C84D": {
+      "Type": "AWS::StepFunctions::StateMachine",
+      "Properties": {
+        "DefinitionS3Location": {
+          "Bucket": {
+            "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+          },
+          "Key": "1f0652cdefa35a7346fd00869ce2d0c1294cd283a7ea9150f3698e64d7a19c0c.asl"
+        },
+        "DefinitionSubstitutions": {
+          "MessagesTable": {
+            "Ref": "GatewayMessages0A2F60A1"
+          },
+          "ConnectionsTable": {
+            "Ref": "GatewayConnections0469A7AB"
+          },
+          "ApiEndpoint": {
+            "Fn::Join": [
+              "",
+              [
+                {
+                  "Ref": "GatewayWebsocket5BBE42B0"
+                },
+                ".execute-api.",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ".amazonaws.com"
+              ]
+            ]
+          },
+          "ApiStage": "prod",
+          "partition": {
+            "Ref": "AWS::Partition"
+          }
+        },
+        "LoggingConfiguration": {
+          "Destinations": [
+            {
+              "CloudWatchLogsLogGroup": {
+                "LogGroupArn": {
+                  "Fn::GetAtt": [
+                    "GatewaySendMessageSfnLogEF593176",
+                    "Arn"
+                  ]
+                }
+              }
+            }
+          ],
+          "IncludeExecutionData": true,
+          "Level": "ALL"
+        },
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "GatewaySendMessageSfnRole39964B0E",
+            "Arn"
+          ]
+        },
+        "StateMachineType": "EXPRESS",
+        "TracingConfiguration": {
+          "Enabled": true
+        }
+      },
+      "DependsOn": [
+        "GatewaySendMessageSfnRoleDefaultPolicy96CC31FC",
+        "GatewaySendMessageSfnRole39964B0E"
+      ],
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "GatewayMessagePipeRole602D5853": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "pipes.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "GatewayMessagePipeRoleDefaultPolicyF92A206F": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "sqs:ChangeMessageVisibility",
+                "sqs:DeleteMessage",
+                "sqs:GetQueueAttributes",
+                "sqs:GetQueueUrl",
+                "sqs:ReceiveMessage"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayMessagesQueueC8378754",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": "states:StartSyncExecution",
+              "Effect": "Allow",
+              "Resource": {
+                "Ref": "GatewaySendMessage34C1C84D"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "GatewayMessagePipeRoleDefaultPolicyF92A206F",
+        "Roles": [
+          {
+            "Ref": "GatewayMessagePipeRole602D5853"
+          }
+        ]
+      }
+    },
+    "GatewayMessagesPipe695AB72D": {
+      "Type": "AWS::Pipes::Pipe",
+      "Properties": {
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "GatewayMessagePipeRole602D5853",
+            "Arn"
+          ]
+        },
+        "Source": {
+          "Fn::GetAtt": [
+            "GatewayMessagesQueueC8378754",
+            "Arn"
+          ]
+        },
+        "Target": {
+          "Ref": "GatewaySendMessage34C1C84D"
+        },
+        "TargetParameters": {
+          "InputTemplate": "{\"body\":<$.body>,\"messageId\":\"<$.messageId>\"}",
+          "StepFunctionStateMachineParameters": {
+            "InvocationType": "REQUEST_RESPONSE"
+          }
+        }
+      }
+    },
+    "GatewaySendUnsentMessagesRoleA707FEE7": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "GatewaySendUnsentMessagesRoleDefaultPolicyB63CE5DF": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewaySendUnsentMessagesLogGroup3BD233A3",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "dynamodb:BatchGetItem",
+                "dynamodb:BatchWriteItem",
+                "dynamodb:ConditionCheckItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:DescribeTable",
+                "dynamodb:GetItem",
+                "dynamodb:GetRecords",
+                "dynamodb:GetShardIterator",
+                "dynamodb:PutItem",
+                "dynamodb:Query",
+                "dynamodb:Scan",
+                "dynamodb:UpdateItem"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayMessages0A2F60A1",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "sqs:GetQueueAttributes",
+                "sqs:GetQueueUrl",
+                "sqs:SendMessage"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayMessagesQueueC8378754",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": [
+                "dynamodb:DescribeStream",
+                "dynamodb:GetRecords",
+                "dynamodb:GetShardIterator",
+                "dynamodb:ListStreams"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayConnections0469A7AB",
+                  "StreamArn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "GatewaySendUnsentMessagesRoleDefaultPolicyB63CE5DF",
+        "Roles": [
+          {
+            "Ref": "GatewaySendUnsentMessagesRoleA707FEE7"
+          }
+        ]
+      }
+    },
+    "GatewaySendUnsentMessagesLogGroup3BD233A3": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "GatewaySendUnsentMessages18D5376F": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Architectures": [
+          "arm64"
+        ],
+        "Code": {
+          "S3Bucket": {
+            "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+          },
+          "S3Key": "<asset>"
+        },
+        "Environment": {
+          "Variables": {
+            "MESSAGES_TABLE": {
+              "Ref": "GatewayMessages0A2F60A1"
+            },
+            "MESSAGES_QUEUE_URL": {
+              "Ref": "GatewayMessagesQueueC8378754"
+            },
+            "NODE_OPTIONS": "--enable-source-maps",
+            "POWERTOOLS_SERVICE_NAME": "send-unsent-messages"
+          }
+        },
+        "Handler": "index.handler",
+        "Layers": [
+          {
+            "Ref": "SsmParameterValueawsservicepowertoolstypescriptgenericall2370C96584B6F00A464EAD1953AFF4B05118Parameter"
+          }
+        ],
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "GatewaySendUnsentMessagesLogGroup3BD233A3"
+          }
+        },
+        "Role": {
+          "Fn::GetAtt": [
+            "GatewaySendUnsentMessagesRoleA707FEE7",
+            "Arn"
+          ]
+        },
+        "Runtime": "nodejs26.x",
+        "Timeout": 30
+      },
+      "DependsOn": [
+        "GatewaySendUnsentMessagesRoleDefaultPolicyB63CE5DF",
+        "GatewaySendUnsentMessagesRoleA707FEE7"
+      ]
+    },
+    "GatewaySendUnsentMessagesDynamoDBEventSourceServerlessAsyncMessagingGatewayStackGatewayConnections630820F2ADDB2C3E": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": {
+        "BatchSize": 100,
+        "EventSourceArn": {
+          "Fn::GetAtt": [
+            "GatewayConnections0469A7AB",
+            "StreamArn"
+          ]
+        },
+        "FilterCriteria": {
+          "Filters": [
+            {
+              "Pattern": "{\"eventName\":[\"INSERT\",\"MODIFY\"]}"
+            }
+          ]
+        },
+        "FunctionName": {
+          "Ref": "GatewaySendUnsentMessages18D5376F"
+        },
+        "FunctionResponseTypes": [
+          "ReportBatchItemFailures"
+        ],
+        "MaximumRetryAttempts": 2,
+        "StartingPosition": "LATEST"
+      }
+    },
+    "GatewayMessageApiAccessLogsEAC1A5FF": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "GatewayMessageCC0A401A": {
+      "Type": "AWS::ApiGateway::RestApi",
+      "Properties": {
+        "EndpointConfiguration": {
+          "Types": [
+            "REGIONAL"
+          ]
+        },
+        "Name": "Message"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayMessageDeployment9A3E1998a7f16dc68ac89e6980b2466c8cadec9b": {
+      "Type": "AWS::ApiGateway::Deployment",
+      "Properties": {
+        "Description": "Automatically created by the RestApi construct",
+        "RestApiId": {
+          "Ref": "GatewayMessageCC0A401A"
+        }
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C",
+        "GatewayMessagemessagePOST1A8699FB",
+        "GatewayMessagemessageED51F9A9",
+        "GatewayMessageMessageModel400A4AE9",
+        "GatewayMessageServerlessAsyncMessagingGatewayStackGatewayMessagemessagePOSTValidatorE7D80B90987564F6"
+      ],
+      "Metadata": {
+        "aws:cdk:do-not-refactor": true
+      }
+    },
+    "GatewayMessageDeploymentStageprod4EA3997F": {
+      "Type": "AWS::ApiGateway::Stage",
+      "Properties": {
+        "AccessLogSetting": {
+          "DestinationArn": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":logs:",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ":",
+                {
+                  "Ref": "AWS::AccountId"
+                },
+                ":log-group:",
+                {
+                  "Ref": "GatewayMessageApiAccessLogsEAC1A5FF"
+                }
+              ]
+            ]
+          },
+          "Format": "{\"requestId\":\"$context.requestId\",\"ip\":\"$context.identity.sourceIp\",\"user\":\"$context.identity.user\",\"caller\":\"$context.identity.caller\",\"requestTime\":\"$context.requestTime\",\"httpMethod\":\"$context.httpMethod\",\"resourcePath\":\"$context.resourcePath\",\"status\":\"$context.status\",\"protocol\":\"$context.protocol\",\"responseLength\":\"$context.responseLength\"}"
+        },
+        "DeploymentId": {
+          "Ref": "GatewayMessageDeployment9A3E1998a7f16dc68ac89e6980b2466c8cadec9b"
+        },
+        "MethodSettings": [
+          {
+            "DataTraceEnabled": false,
+            "HttpMethod": "*",
+            "LoggingLevel": "ERROR",
+            "ResourcePath": "/*"
+          }
+        ],
+        "RestApiId": {
+          "Ref": "GatewayMessageCC0A401A"
+        },
+        "StageName": "prod"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayMessagemessageED51F9A9": {
+      "Type": "AWS::ApiGateway::Resource",
+      "Properties": {
+        "ParentId": {
+          "Fn::GetAtt": [
+            "GatewayMessageCC0A401A",
+            "RootResourceId"
+          ]
+        },
+        "PathPart": "message",
+        "RestApiId": {
+          "Ref": "GatewayMessageCC0A401A"
+        }
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayMessagemessagePOST1A8699FB": {
+      "Type": "AWS::ApiGateway::Method",
+      "Properties": {
+        "AuthorizationType": "AWS_IAM",
+        "HttpMethod": "POST",
+        "Integration": {
+          "Credentials": {
+            "Fn::GetAtt": [
+              "GatewayMessageIntegrationRole8F0BEBDB",
+              "Arn"
+            ]
+          },
+          "IntegrationHttpMethod": "POST",
+          "IntegrationResponses": [
+            {
+              "StatusCode": "200"
+            },
+            {
+              "SelectionPattern": "4\\d{2}",
+              "StatusCode": "400"
+            },
+            {
+              "SelectionPattern": "5\\d{2}",
+              "StatusCode": "500"
+            }
+          ],
+          "PassthroughBehavior": "NEVER",
+          "RequestParameters": {
+            "integration.request.header.Content-Type": "'application/x-www-form-urlencoded'"
+          },
+          "RequestTemplates": {
+            "application/json": "#set($body = $input.path('$'))\n#set($body.timestamp = $context.requestTimeEpoch)\nAction=SendMessage&MessageBody=$util.urlEncode($input.json('$'))&MessageDeduplicationId=$util.urlEncode($context.extendedRequestId)&MessageGroupId=$util.urlEncode($input.path('$.userId'))"
+          },
+          "Type": "AWS",
+          "Uri": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":apigateway:",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ":sqs:path/",
+                {
+                  "Ref": "AWS::AccountId"
+                },
+                "/",
+                {
+                  "Fn::GetAtt": [
+                    "GatewayMessagesQueueC8378754",
+                    "QueueName"
+                  ]
+                }
+              ]
+            ]
+          }
+        },
+        "MethodResponses": [
+          {
+            "StatusCode": "200"
+          },
+          {
+            "StatusCode": "400"
+          },
+          {
+            "StatusCode": "500"
+          }
+        ],
+        "RequestModels": {
+          "application/json": {
+            "Ref": "GatewayMessageMessageModel400A4AE9"
+          }
+        },
+        "RequestValidatorId": {
+          "Ref": "GatewayMessageServerlessAsyncMessagingGatewayStackGatewayMessagemessagePOSTValidatorE7D80B90987564F6"
+        },
+        "ResourceId": {
+          "Ref": "GatewayMessagemessageED51F9A9"
+        },
+        "RestApiId": {
+          "Ref": "GatewayMessageCC0A401A"
+        }
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayMessageMessageModel400A4AE9": {
+      "Type": "AWS::ApiGateway::Model",
+      "Properties": {
+        "ContentType": "application/json",
+        "RestApiId": {
+          "Ref": "GatewayMessageCC0A401A"
+        },
+        "Schema": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          },
+          "required": [
+            "userId",
+            "message"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-04/schema#"
+        }
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayMessageServerlessAsyncMessagingGatewayStackGatewayMessagemessagePOSTValidatorE7D80B90987564F6": {
+      "Type": "AWS::ApiGateway::RequestValidator",
+      "Properties": {
+        "RestApiId": {
+          "Ref": "GatewayMessageCC0A401A"
+        },
+        "ValidateRequestBody": true,
+        "ValidateRequestParameters": true
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "GatewayMessageIntegrationRole8F0BEBDB": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "apigateway.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "GatewayMessageIntegrationRoleDefaultPolicy9DD5AB4B": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "sqs:GetQueueAttributes",
+                "sqs:GetQueueUrl",
+                "sqs:SendMessage"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "GatewayMessagesQueueC8378754",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "GatewayMessageIntegrationRoleDefaultPolicy9DD5AB4B",
+        "Roles": [
+          {
+            "Ref": "GatewayMessageIntegrationRole8F0BEBDB"
+          }
+        ]
+      }
+    },
+    "SampleAppsampleRoleF65C324D": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "SampleAppsampleRoleDefaultPolicy12B96EB4": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "SampleAppsampleLogGroup6EC490C4",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Action": "execute-api:Invoke",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":execute-api:",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":",
+                    {
+                      "Ref": "GatewayMessageCC0A401A"
+                    },
+                    "/",
+                    {
+                      "Ref": "GatewayMessageDeploymentStageprod4EA3997F"
+                    },
+                    "/POST/message"
+                  ]
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "SampleAppsampleRoleDefaultPolicy12B96EB4",
+        "Roles": [
+          {
+            "Ref": "SampleAppsampleRoleF65C324D"
+          }
+        ]
+      }
+    },
+    "SampleAppsampleLogGroup6EC490C4": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "SampleAppsampleD629100E": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Architectures": [
+          "arm64"
+        ],
+        "Code": {
+          "S3Bucket": {
+            "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+          },
+          "S3Key": "<asset>"
+        },
+        "Environment": {
+          "Variables": {
+            "MESSAGE_API": {
+              "Fn::Join": [
+                "",
+                [
+                  "https://",
+                  {
+                    "Ref": "GatewayMessageCC0A401A"
+                  },
+                  ".execute-api.",
+                  {
+                    "Ref": "AWS::Region"
+                  },
+                  ".",
+                  {
+                    "Ref": "AWS::URLSuffix"
+                  },
+                  "/",
+                  {
+                    "Ref": "GatewayMessageDeploymentStageprod4EA3997F"
+                  },
+                  "/message"
+                ]
+              ]
+            },
+            "NODE_OPTIONS": "--enable-source-maps",
+            "POWERTOOLS_SERVICE_NAME": "sampleapp"
+          }
+        },
+        "Handler": "index.handler",
+        "Layers": [
+          {
+            "Ref": "SsmParameterValueawsservicepowertoolstypescriptgenericall2370C96584B6F00A464EAD1953AFF4B05118Parameter"
+          }
+        ],
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "SampleAppsampleLogGroup6EC490C4"
+          }
+        },
+        "Role": {
+          "Fn::GetAtt": [
+            "SampleAppsampleRoleF65C324D",
+            "Arn"
+          ]
+        },
+        "Runtime": "nodejs26.x",
+        "Timeout": 900
+      },
+      "DependsOn": [
+        "SampleAppsampleRoleDefaultPolicy12B96EB4",
+        "SampleAppsampleRoleF65C324D"
+      ]
+    },
+    "SampleAppAuthorizer14A84A93": {
+      "Type": "AWS::ApiGateway::Authorizer",
+      "Properties": {
+        "IdentitySource": "method.request.header.Authorization",
+        "Name": "ServerlessAsyncMessagingGatewayStackSampleAppAuthorizer5B220F96",
+        "ProviderARNs": [
+          {
+            "Fn::GetAtt": [
+              "AuthenticationUserPool28698864",
+              "Arn"
+            ]
+          }
+        ],
+        "RestApiId": {
+          "Ref": "SampleAppProcess108EED04"
+        },
+        "Type": "COGNITO_USER_POOLS"
+      }
+    },
+    "SampleAppSampleAppAccessLogs474432F8": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 1
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "SampleAppProcess108EED04": {
+      "Type": "AWS::ApiGateway::RestApi",
+      "Properties": {
+        "EndpointConfiguration": {
+          "Types": [
+            "REGIONAL"
+          ]
+        },
+        "Name": "Process"
+      }
+    },
+    "SampleAppProcessDeployment8C737E8698501798d7c8400fcf98cc36f5848273": {
+      "Type": "AWS::ApiGateway::Deployment",
+      "Properties": {
+        "Description": "Automatically created by the RestApi construct",
+        "RestApiId": {
+          "Ref": "SampleAppProcess108EED04"
+        }
+      },
+      "DependsOn": [
+        "SampleAppAuthorizer14A84A93",
+        "SampleAppProcessprocessPOST8607D1C7",
+        "SampleAppProcessprocessCF5F6C15",
+        "SampleAppProcessRequestModelB95CCE71",
+        "SampleAppProcessServerlessAsyncMessagingGatewayStackSampleAppProcessprocessPOSTValidator3CC3E98E9E67E20C"
+      ],
+      "Metadata": {
+        "aws:cdk:do-not-refactor": true
+      }
+    },
+    "SampleAppProcessDeploymentStageprodC40227C9": {
+      "Type": "AWS::ApiGateway::Stage",
+      "Properties": {
+        "AccessLogSetting": {
+          "DestinationArn": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":logs:",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ":",
+                {
+                  "Ref": "AWS::AccountId"
+                },
+                ":log-group:",
+                {
+                  "Ref": "SampleAppSampleAppAccessLogs474432F8"
+                }
+              ]
+            ]
+          },
+          "Format": "{\"requestId\":\"$context.requestId\",\"ip\":\"$context.identity.sourceIp\",\"user\":\"$context.identity.user\",\"caller\":\"$context.identity.caller\",\"requestTime\":\"$context.requestTime\",\"httpMethod\":\"$context.httpMethod\",\"resourcePath\":\"$context.resourcePath\",\"status\":\"$context.status\",\"protocol\":\"$context.protocol\",\"responseLength\":\"$context.responseLength\"}"
+        },
+        "DeploymentId": {
+          "Ref": "SampleAppProcessDeployment8C737E8698501798d7c8400fcf98cc36f5848273"
+        },
+        "MethodSettings": [
+          {
+            "DataTraceEnabled": false,
+            "HttpMethod": "*",
+            "LoggingLevel": "ERROR",
+            "ResourcePath": "/*"
+          }
+        ],
+        "RestApiId": {
+          "Ref": "SampleAppProcess108EED04"
+        },
+        "StageName": "prod"
+      },
+      "DependsOn": [
+        "GatewayAccount6D7AA49C"
+      ]
+    },
+    "SampleAppProcessprocessCF5F6C15": {
+      "Type": "AWS::ApiGateway::Resource",
+      "Properties": {
+        "ParentId": {
+          "Fn::GetAtt": [
+            "SampleAppProcess108EED04",
+            "RootResourceId"
+          ]
+        },
+        "PathPart": "process",
+        "RestApiId": {
+          "Ref": "SampleAppProcess108EED04"
+        }
+      }
+    },
+    "SampleAppProcessprocessPOSTApiPermissionServerlessAsyncMessagingGatewayStackSampleAppProcess3762AA77POSTprocessA49BF842": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "SampleAppsampleD629100E",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "SampleAppProcess108EED04"
+              },
+              "/",
+              {
+                "Ref": "SampleAppProcessDeploymentStageprodC40227C9"
+              },
+              "/POST/process"
+            ]
+          ]
+        }
+      }
+    },
+    "SampleAppProcessprocessPOSTApiPermissionTestServerlessAsyncMessagingGatewayStackSampleAppProcess3762AA77POSTprocess9F829A23": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "SampleAppsampleD629100E",
+            "Arn"
+          ]
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":execute-api:",
+              {
+                "Ref": "AWS::Region"
+              },
+              ":",
+              {
+                "Ref": "AWS::AccountId"
+              },
+              ":",
+              {
+                "Ref": "SampleAppProcess108EED04"
+              },
+              "/test-invoke-stage/POST/process"
+            ]
+          ]
+        }
+      }
+    },
+    "SampleAppProcessprocessPOST8607D1C7": {
+      "Type": "AWS::ApiGateway::Method",
+      "Properties": {
+        "AuthorizationType": "COGNITO_USER_POOLS",
+        "AuthorizerId": {
+          "Ref": "SampleAppAuthorizer14A84A93"
+        },
+        "HttpMethod": "POST",
+        "Integration": {
+          "IntegrationHttpMethod": "POST",
+          "IntegrationResponses": [
+            {
+              "StatusCode": "202"
+            }
+          ],
+          "PassthroughBehavior": "NEVER",
+          "RequestParameters": {
+            "integration.request.header.X-Amz-Invocation-Type": "'Event'"
+          },
+          "RequestTemplates": {
+            "application/json": "{\"body\": \"$util.escapeJavaScript($input.json('$'))\", \"callerId\": \"$util.escapeJavaScript($context.authorizer.claims.sub)\"}"
+          },
+          "Type": "AWS",
+          "Uri": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":apigateway:",
+                {
+                  "Ref": "AWS::Region"
+                },
+                ":lambda:path/2015-03-31/functions/",
+                {
+                  "Fn::GetAtt": [
+                    "SampleAppsampleD629100E",
+                    "Arn"
+                  ]
+                },
+                "/invocations"
+              ]
+            ]
+          }
+        },
+        "MethodResponses": [
+          {
+            "StatusCode": "202"
+          }
+        ],
+        "RequestModels": {
+          "application/json": {
+            "Ref": "SampleAppProcessRequestModelB95CCE71"
+          }
+        },
+        "RequestValidatorId": {
+          "Ref": "SampleAppProcessServerlessAsyncMessagingGatewayStackSampleAppProcessprocessPOSTValidator3CC3E98E9E67E20C"
+        },
+        "ResourceId": {
+          "Ref": "SampleAppProcessprocessCF5F6C15"
+        },
+        "RestApiId": {
+          "Ref": "SampleAppProcess108EED04"
+        }
+      }
+    },
+    "SampleAppProcessRequestModelB95CCE71": {
+      "Type": "AWS::ApiGateway::Model",
+      "Properties": {
+        "ContentType": "application/json",
+        "RestApiId": {
+          "Ref": "SampleAppProcess108EED04"
+        },
+        "Schema": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 1024
+            },
+            "wait": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "message",
+            "wait"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-04/schema#"
+        }
+      }
+    },
+    "SampleAppProcessServerlessAsyncMessagingGatewayStackSampleAppProcessprocessPOSTValidator3CC3E98E9E67E20C": {
+      "Type": "AWS::ApiGateway::RequestValidator",
+      "Properties": {
+        "RestApiId": {
+          "Ref": "SampleAppProcess108EED04"
+        },
+        "ValidateRequestBody": true,
+        "ValidateRequestParameters": true
+      }
+    }
+  },
+  "Outputs": {
+    "AuthenticationGetTokenEndpointACCEA620": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "AuthenticationGetTokenEBDFA4ED"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/",
+            {
+              "Ref": "AuthenticationGetTokenDeploymentStageprodBCDFFCE2"
+            },
+            "/"
+          ]
+        ]
+      }
+    },
+    "AuthenticationUserPoolIdF0D106F7": {
+      "Value": {
+        "Ref": "AuthenticationUserPool28698864"
+      }
+    },
+    "AuthenticationUserPoolClientIdD7F62A6D": {
+      "Value": {
+        "Ref": "AuthenticationUserPoolClientAE5A21E2"
+      }
+    },
+    "AuthenticationTokenApiUrl5B2EFD13": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "AuthenticationGetTokenEBDFA4ED"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/",
+            {
+              "Ref": "AuthenticationGetTokenDeploymentStageprodBCDFFCE2"
+            },
+            "/tokens"
+          ]
+        ]
+      }
+    },
+    "GatewayMessageEndpoint0D03D87A": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "GatewayMessageCC0A401A"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/",
+            {
+              "Ref": "GatewayMessageDeploymentStageprod4EA3997F"
+            },
+            "/"
+          ]
+        ]
+      }
+    },
+    "GatewayWebsocketUrl898EB630": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "wss://",
+            {
+              "Ref": "GatewayWebsocket5BBE42B0"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/prod"
+          ]
+        ]
+      }
+    },
+    "SampleAppProcessEndpointA397F253": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "SampleAppProcess108EED04"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/",
+            {
+              "Ref": "SampleAppProcessDeploymentStageprodC40227C9"
+            },
+            "/"
+          ]
+        ]
+      }
+    },
+    "SampleAppApiUrlA83F8A77": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "SampleAppProcess108EED04"
+            },
+            ".execute-api.",
+            {
+              "Ref": "AWS::Region"
+            },
+            ".",
+            {
+              "Ref": "AWS::URLSuffix"
+            },
+            "/",
+            {
+              "Ref": "SampleAppProcessDeploymentStageprodC40227C9"
+            },
+            "/process"
+          ]
+        ]
+      }
+    }
+  },
+  "Parameters": {
+    "SsmParameterValueawsservicepowertoolstypescriptgenericall2370C96584B6F00A464EAD1953AFF4B05118Parameter": {
+      "Type": "AWS::SSM::Parameter::Value<String>",
+      "Default": "/aws/service/powertools/typescript/generic/all/2.37.0"
+    },
+    "BootstrapVersion": {
+      "Type": "AWS::SSM::Parameter::Value<String>",
+      "Default": "/cdk-bootstrap/hnb659fds/version",
+      "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+    }
+  },
+  "Rules": {
+    "CheckBootstrapVersion": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Contains": [
+                  [
+                    "1",
+                    "2",
+                    "3",
+                    "4",
+                    "5"
+                  ],
+                  {
+                    "Ref": "BootstrapVersion"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+        }
+      ]
+    }
+  }
+}

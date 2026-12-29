@@ -30,14 +30,34 @@ export function getRemovalPolicy(node: Node): cdk.RemovalPolicy | undefined {
     : undefined;
 }
 
+// The maximum message size when the context 'max-message-size' is not set
+const DEFAULT_MAX_MESSAGE_SIZE = 1024;
+
 /**
  * Gets the maximum message size as set by the context 'max-message-size'.
  *
+ * The value is a positive integer, or a string of digits with a positive
+ * value, as given on the command line with `-c max-message-size=2048`.
+ *
  * @param node the node to search for the context.
- * @returns the max message size.
+ * @returns the max message size, 1024 when the context is not set.
+ * @throws Error if max-message-size is not a positive integer.
  */
 export function getMaxMessageSize(node: Node): number {
-  return node.tryGetContext("max-message-size") as number;
+  const value: unknown = node.tryGetContext("max-message-size");
+
+  if (value === undefined) {
+    return DEFAULT_MAX_MESSAGE_SIZE;
+  }
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+    return value;
+  }
+  if (typeof value === "string" && /^\d+$/.test(value) && Number(value) > 0) {
+    return Number(value);
+  }
+  throw new Error(
+    `Invalid max-message-size: ${String(value)}. It must be a positive integer.`,
+  );
 }
 
 /**
@@ -45,8 +65,8 @@ export function getMaxMessageSize(node: Node): number {
  *
  * The log level can be:
  * - ERROR: error only
- * - INFO: inforation and error
- * - FULL: inforation, error, and data details
+ * - INFO: information and error
+ * - FULL: information, error, and data details
  *
  * @param node the node to search for the context.
  * @returns the object snippet with the configuration to apply to the API Gateway stage.
@@ -82,11 +102,11 @@ const POWERTOOLS_LAYERS = new Map<cdk.Stack, lambda.ILayerVersion>();
 /**
  * Acknowledges cdk-nag rule findings on a construct.
  *
- * This writes directly to the metadata key read by cdk-nag v3 instead of
- * calling `Validations.of().acknowledge()`, because the latter rejects rule
- * IDs containing more than one '::' delimiter, which happens on granular
- * findings that embed ARNs (e.g.
+ * This is a workaround: `Validations.of().acknowledge()` rejects rule IDs
+ * that contain more than one '::' delimiter, which granular findings that
+ * embed ARNs have (e.g.
  * "AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/...]").
+ * So this writes directly to the metadata key that cdk-nag v3 reads.
  *
  * @param construct the construct whose subtree the acknowledgment applies to.
  * @param rules the rule findings to acknowledge.

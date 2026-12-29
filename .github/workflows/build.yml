@@ -19,9 +19,13 @@ jobs:
       matrix:
         node-version: [24, 'lts/*']
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to a full commit SHA; the comment names its release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The job only reads the code, so the token is not kept in .git/config.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
 

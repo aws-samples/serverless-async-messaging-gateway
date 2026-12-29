@@ -15,7 +15,7 @@ import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as pipes from "aws-cdk-lib/aws-pipes";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as sqs from "aws-cdk-lib/aws-sqs";
-import { Construct } from "constructs";
+import { Construct, IConstruct } from "constructs";
 
 import * as utils from "./utils";
 
@@ -36,6 +36,9 @@ export class Gateway extends Construct {
   // The send message API
   private readonly messageApi: apigateway.IRestApi;
 
+  // The API Gateway account setting with the CloudWatch Logs role
+  private readonly apiGatewayAccount: apigateway.CfnAccount;
+
   /**
    * Constructs the gateway.
    */
@@ -49,6 +52,7 @@ export class Gateway extends Construct {
     const messagesQueue = this.createMessagesQueue();
 
     const apiGatewayAccount = this.createApiGatewayAccount();
+    this.apiGatewayAccount = apiGatewayAccount;
 
     const { messagesWebsocket, stage } = this.createMessagesWebsocket(
       apiGatewayAccount,
@@ -325,7 +329,7 @@ export class Gateway extends Construct {
    * @param messagesQueue the Messages SQS queue.
    * @param messagesTable the Messages DynamoDB table.
    * @param connectionsTable the Connections DynamoDB table.
-   * @param apiId the websocket API.
+   * @param messagesWebsocket the websocket API.
    * @param apiStage the websocket API stage.
    * @returns the Step Functions reference.
    */
@@ -358,7 +362,7 @@ export class Gateway extends Construct {
       sendMessageSfnRole,
       {
         id: "AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:execute-api:<AWS::Region>:<AWS::AccountId>:<GatewayWebsocket5BBE42B0>/prod/POST/@connections/*]",
-        reason: "The connecion ID is dynamic created during execution.",
+        reason: "The connection ID is created dynamically during execution.",
       },
       {
         id: "AwsSolutions-IAM5[Resource::*]",
@@ -446,17 +450,6 @@ export class Gateway extends Construct {
       assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
     });
 
-    role.addToPolicy(
-      new iam.PolicyStatement({
-        actions: [
-          "logs:CreateLogGroup",
-          "logs:CreateLogStream",
-          "logs:PutLogEvents",
-        ],
-        resources: ["*"],
-      }),
-    );
-
     const sendUnsentMessagesLogGroup = new logs.LogGroup(
       this,
       "SendUnsentMessagesLogGroup",
@@ -465,6 +458,8 @@ export class Gateway extends Construct {
         removalPolicy: utils.getRemovalPolicy(this.node),
       },
     );
+
+    sendUnsentMessagesLogGroup.grantWrite(role);
 
     const lambdaFn = new nodejs.NodejsFunction(this, "SendUnsentMessages", {
       architecture: lambda.Architecture.ARM_64,
@@ -505,9 +500,13 @@ export class Gateway extends Construct {
       );
     }
 
+    // A record that keeps failing is retried 2 times and then dropped, and the
+    // rest of the batch after it is dropped too. Their messages stay in the
+    // Messages table and are sent on the user's next connection.
     lambdaFn.addEventSource(
       new eventsources.DynamoEventSource(connectionsTable, {
         reportBatchItemFailures: true,
+        retryAttempts: 2,
         startingPosition: lambda.StartingPosition.LATEST,
         filters: [
           lambda.FilterCriteria.filter({
@@ -516,12 +515,6 @@ export class Gateway extends Construct {
         ],
       }),
     );
-
-    utils.acknowledgeNag(role, {
-      id: "AwsSolutions-IAM5[Resource::*]",
-      reason:
-        "The Lambda function log group name is not known before deployment, so wildcard is used.",
-    });
   }
 
   /**
@@ -535,7 +528,7 @@ export class Gateway extends Construct {
    * - message {string}: the message to send.
    *
    * @param apiGatewayAccount the API Gateway account.
-   * @param messageSfn the Step Function to send the message.
+   * @param messagesQueue the Messages SQS queue to send the message to.
    * @returns the reference to the REST API.
    */
   private createMessageApi(
@@ -656,6 +649,18 @@ export class Gateway extends Construct {
     });
 
     return messageApi;
+  }
+
+  /**
+   * Makes the given constructs depend on the API Gateway account setting, so
+   * the CloudWatch Logs role is set before an API stage that logs is created.
+   *
+   * @param constructs the constructs, such as REST API stages, to create after the account setting.
+   */
+  public addAccountDependency(...constructs: IConstruct[]): void {
+    for (const construct of constructs) {
+      construct.node.addDependency(this.apiGatewayAccount);
+    }
   }
 
   /**

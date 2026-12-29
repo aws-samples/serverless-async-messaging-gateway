@@ -65,7 +65,7 @@ async function getStackOutputs() {
 
 /*** random password generation ***/
 /**
- * sets of charachters
+ * sets of characters
  */
 var upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 var lower = "abcdefghijklmnopqrstuvwxyz";
@@ -101,13 +101,14 @@ function generate(length, set) {
 }
 
 /**
- * shuffle an array randomly
+ * shuffle an array randomly: each step moves a uniformly chosen remaining
+ * element to the result
  */
 function shuffle(arr) {
   var result = [];
 
   while (arr.length) {
-    result = result.concat(arr.splice(rand[arr.length - 1]));
+    result.push(...arr.splice(rand(arr.length - 1), 1));
   }
 
   return result;
@@ -318,11 +319,16 @@ program
       .env("ID_TOKEN")
       .makeOptionMandatory(),
   )
+  .option(
+    "--to <user-id>",
+    "the recipient's Cognito user ID (sub); defaults to yourself",
+  )
   .argument("<string...>", "message to send")
   .action(async (args, options) => {
-    const userId = JSON.parse(
-      Buffer.from(options.token.split(".")[1], "base64").toString(),
-    ).sub;
+    const userId =
+      options.to ??
+      JSON.parse(Buffer.from(options.token.split(".")[1], "base64").toString())
+        .sub;
 
     console.warn(`Sending message to ${userId}...`);
     const response = await new Promise((resolve, reject) => {
@@ -367,7 +373,7 @@ program
       req.write(
         JSON.stringify({
           wait: options.wait,
-          userId: userId,
+          ...(options.to ? { userId: options.to } : {}),
           message: args.join(" "),
         }),
       );
@@ -377,4 +383,4 @@ program
     console.warn(`Message sent with statusCode ${response.statusCode}.`);
   });
 
-program.parse();
+await program.parseAsync();
